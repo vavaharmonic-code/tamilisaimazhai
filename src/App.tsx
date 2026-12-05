@@ -198,12 +198,14 @@ export default function App() {
       setSelectedCategory(category);
       if (category === 'devotional' && devotionalSongs.length === 0) {
         void loadDevotionalCatalog(false);
+      } else if (category === 'old' && songs.length === 0) {
+        void loadPublicDriveCatalog(false);
       }
     },
-    [devotionalSongs.length, loadDevotionalCatalog]
+    [devotionalSongs.length, loadDevotionalCatalog, loadPublicDriveCatalog, songs.length]
   );
 
-  // Instant boot: restore cached songs/playlists from IndexedDB AND auto-fetch public Drive folder (no sign-in!)
+  // Instant boot: restore cached songs/playlists from IndexedDB AND pre-fetch Old + Devotional Drive catalogs silently
   useEffect(() => {
     let active = true;
     (async () => {
@@ -220,7 +222,6 @@ export default function App() {
           title: formatSongTitle(s.title),
           isOfflineCached: stats.cachedIds.has(s.id),
         }));
-        setSongs(restoredSongs);
         setPlaylists(storedPlaylists.sort((a, b) => b.updatedAt - a.updatedAt));
         setOfflineBytes(stats.totalBytes);
       } catch {
@@ -230,20 +231,23 @@ export default function App() {
       if (!active) return;
       try {
         const stats = await getOfflineBlobStats();
-        const driveSongs = await fetchPublicDriveSongs(
-          DEFAULT_DRIVE_FOLDER_ID,
-          restoredSongs,
-          stats.cachedIds,
-          false
-        );
+        const [driveSongs, devSongs] = await Promise.all([
+          fetchPublicDriveSongs(DEFAULT_DRIVE_FOLDER_ID, restoredSongs, stats.cachedIds, false),
+          fetchPublicDriveSongs(DEVOTIONAL_DRIVE_FOLDER_ID, restoredSongs, stats.cachedIds, false).catch(
+            () => [] as Song[]
+          ),
+        ]);
         if (!active) return;
         const localOnly = restoredSongs.filter((s) => s.source === 'local');
-        const combined = [...localOnly, ...driveSongs];
-        await putSongsBatch(driveSongs);
-        setSongs(combined);
+        const combinedOld = [...localOnly, ...driveSongs];
+        await putSongsBatch([...driveSongs, ...devSongs]);
+        setSongs(combinedOld);
+        if (devSongs.length > 0) {
+          setDevotionalSongs(devSongs);
+        }
         setOfflineBytes(stats.totalBytes);
-        // Pre-warm first 2 Drive songs so tapping Play starts instantaneously
-        for (const s of driveSongs.slice(0, 2)) {
+        // Pre-warm first 2 Old songs & 1 Devotional song so tapping Play starts instantaneously
+        for (const s of [...driveSongs.slice(0, 2), ...devSongs.slice(0, 1)]) {
           if (!s.isOfflineCached && s.driveFileId) {
             prefetchPublicDriveSong(s.driveFileId);
           }
@@ -269,9 +273,24 @@ export default function App() {
     return map;
   }, [songs, devotionalSongs]);
 
-  const activeListSongs = selectedCategory === 'devotional' ? devotionalSongs : songs;
-  const activeIsLoading = selectedCategory === 'devotional' ? isLoadingDevotional : isLoadingDrive;
-  const activeDriveError = selectedCategory === 'devotional' ? devotionalError : driveError;
+  const activeListSongs = useMemo(() => {
+    if (selectedCategory === 'old') return songs;
+    if (selectedCategory === 'devotional') return devotionalSongs;
+    return [];
+  }, [selectedCategory, songs, devotionalSongs]);
+
+  const activeIsLoading =
+    selectedCategory === 'devotional'
+      ? isLoadingDevotional
+      : selectedCategory === 'old'
+      ? isLoadingDrive
+      : false;
+  const activeDriveError =
+    selectedCategory === 'devotional'
+      ? devotionalError
+      : selectedCategory === 'old'
+      ? driveError
+      : null;
 
   const handleSongUpdated = useCallback((updated: Song) => {
     setSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
@@ -528,7 +547,7 @@ export default function App() {
           borderColor: theme.border,
         }}
       >
-        <div className="max-w-[500px] mx-auto px-3.5 h-12 flex items-center justify-between gap-2">
+        <div className="max-w-[520px] md:max-w-[620px] mx-auto px-3.5 h-12 flex items-center justify-between gap-2">
           <span
             className="font-display text-[17px] font-bold tracking-tight whitespace-nowrap shrink-0"
             style={{ color: theme.textPrimary }}
@@ -570,8 +589,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Full-Screen Sticky Player + Independently Scrolling Song List */}
-      <main className="flex-1 min-h-0 w-full max-w-[500px] mx-auto px-2.5 sm:px-4 pt-2 pb-2 flex flex-col gap-2 overflow-hidden">
+      {/* Full-Screen Sticky Player + Independently Scrolling Song List (Mobile & Tablet Responsive) */}
+      <main className="flex-1 min-h-0 w-full max-w-[520px] md:max-w-[620px] mx-auto px-2.5 sm:px-4 pt-2 pb-2 flex flex-col gap-2 overflow-hidden">
         {/* 1. Compact Green-Gradient Mobile Player — Always Pinned on Screen */}
         <AndroidPhonePlayer
           theme={theme}
@@ -638,6 +657,7 @@ export default function App() {
           isLoadingDrive={activeIsLoading}
           driveError={activeDriveError}
           downloadingIds={downloadingIds}
+          emptyMessage={TA.songList.noCategorySelected}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
           onTogglePlayPause={() => void player.togglePlayPause()}
           onToggleFavorite={handleToggleFavorite}

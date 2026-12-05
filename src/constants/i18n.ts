@@ -54,6 +54,7 @@ export const TA = {
     showingRange: (start: number, end: number, total: number) =>
       `${start}–${end} / ${total} பாடல்கள்`,
     emptyDrive: 'பாடல்கள் இன்னும் ஏற்றப்படவில்லை. புதுப்பி பொத்தானை அழுத்தவும்.',
+    noCategorySelected: 'பாடல் எதுவும் தேர்வு செய்யவில்லை',
     offlineReady: 'ஆஃப்லைன்',
     retry: 'மீண்டும் முயற்சி',
   },

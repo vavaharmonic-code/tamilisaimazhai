@@ -270,13 +270,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   return (
     <section
       aria-label="தமிழ் மொபைல் இசை பிளேயர்"
-      className="relative shrink-0 rounded-[24px] py-4 sm:py-6 px-3 sm:px-5 overflow-hidden flex items-center justify-between gap-2.5 sm:gap-4 shadow-xl overscroll-none"
+      className="relative shrink-0 rounded-[24px] py-3.5 sm:py-5 px-2.5 sm:px-5 md:px-6 overflow-hidden flex items-center justify-between gap-2 sm:gap-4 md:gap-6 shadow-xl overscroll-none"
       style={{
         background: theme.stageGradient,
       }}
     >
-      {/* Left-Aligned Compact Android Phone Frame with Breathing Space */}
-      <div className="relative flex-1 min-w-0 max-w-[238px] sm:max-w-[264px] flex flex-col items-center justify-center">
+      {/* Left-Aligned Compact Android Phone Frame with Breathing Space (Mobile & Tablet Responsive) */}
+      <div className="relative flex-1 min-w-0 max-w-[234px] sm:max-w-[270px] md:max-w-[296px] flex flex-col items-center justify-center">
         {/* Hardware Side Keys */}
         <div
           aria-hidden="true"
@@ -295,13 +295,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             border: '1px solid rgba(255,255,255,0.12)',
           }}
         >
-          {/* Compact Balanced Android Screen — Keeps Volume Control Always Visible */}
+          {/* Compact Balanced Android Screen — Keeps Volume Control Always Visible on Mobile & Tablet */}
           <div
             className="rounded-[23px] overflow-hidden flex flex-col"
             style={{
               backgroundColor: theme.phoneBg,
               color: theme.phoneText,
-              height: 'clamp(418px, 52dvh, 468px)',
+              height: 'clamp(416px, 52dvh, 488px)',
             }}
           >
             {/* Live Android Status Bar with Punch-Hole Camera */}
@@ -1192,7 +1192,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
 
       {/* Right-Side Song Category Menu (Top to Bottom: New, Old, Classic, Devotional) */}
       <div
-        className="w-[78px] sm:w-[96px] shrink-0 self-stretch flex flex-col items-center justify-evenly py-1 gap-2 select-none"
+        className="w-[76px] sm:w-[96px] md:w-[112px] shrink-0 self-stretch flex flex-col items-center justify-evenly py-1 gap-1.5 sm:gap-2 select-none relative z-20"
         aria-label="பாடல் வகைகள்"
       >
         {(
@@ -1209,29 +1209,62 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               key={cat.id}
               type="button"
               onClick={() => onSelectCategory(selectedCategory === cat.id ? null : cat.id)}
-              className="group flex flex-col items-center gap-1 cursor-pointer focus-visible:outline-none"
+              className="group flex flex-col items-center gap-1 p-1 rounded-2xl cursor-pointer touch-manipulation focus-visible:outline-none transition-transform duration-200 active:scale-95"
               aria-pressed={active}
             >
+              {/* Outer 3D Glass Embossing Cushion when Selected */}
               <span
-                className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden transition-transform duration-150 group-active:scale-95 shadow-md block"
+                className={`relative rounded-full transition-all duration-200 flex items-center justify-center ${
+                  active ? 'p-[4px] scale-110 backdrop-blur-md' : 'p-0 scale-100'
+                }`}
                 style={{
-                  backgroundColor: 'rgba(6, 12, 8, 0.24)',
+                  background: active
+                    ? 'linear-gradient(145deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.16) 52%, rgba(0, 0, 0, 0.22) 100%)'
+                    : 'transparent',
                   boxShadow: active
-                    ? '0 0 0 3px rgba(255, 255, 255, 0.45), 0 8px 18px rgba(0, 0, 0, 0.28)'
-                    : '0 6px 14px rgba(0, 0, 0, 0.25)',
+                    ? 'inset 0 2px 3px rgba(255, 255, 255, 0.9), inset 0 -2px 4px rgba(0, 0, 0, 0.35), 0 10px 22px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(255, 255, 255, 0.28)'
+                    : 'none',
                 }}
               >
-                <img
-                  src={cat.image}
-                  alt={cat.label}
-                  className="w-full h-full object-cover block"
-                />
+                <span
+                  className="relative w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-full overflow-hidden block"
+                  style={{
+                    backgroundColor: 'rgba(6, 12, 8, 0.24)',
+                    boxShadow: active
+                      ? 'inset 0 2px 4px rgba(255, 255, 255, 0.65), inset 0 -3px 6px rgba(0, 0, 0, 0.45)'
+                      : '0 6px 14px rgba(0, 0, 0, 0.25)',
+                  }}
+                >
+                  <img
+                    src={cat.image}
+                    alt={cat.label}
+                    draggable={false}
+                    className="w-full h-full object-cover block pointer-events-none"
+                  />
+                  {/* Diagonal Glass Specular Gloss Overlay on Selected Circle */}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full pointer-events-none"
+                      style={{
+                        background:
+                          'linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.14) 38%, rgba(255, 255, 255, 0) 58%, rgba(0, 0, 0, 0.2) 100%)',
+                        boxShadow:
+                          'inset 0 1.5px 2px rgba(255, 255, 255, 0.85), inset 0 -1.5px 3px rgba(0, 0, 0, 0.35)',
+                      }}
+                    />
+                  )}
+                </span>
               </span>
               <span
-                className="text-[12.5px] sm:text-[13.5px] font-semibold tracking-tight text-center leading-tight whitespace-nowrap"
+                className={`text-[12.5px] sm:text-[13.5px] tracking-tight text-center leading-tight whitespace-nowrap transition-all duration-200 ${
+                  active ? 'font-bold scale-105' : 'font-semibold opacity-92'
+                }`}
                 style={{
                   color: '#ffffff',
-                  textShadow: '0 1px 3px rgba(0, 0, 0, 0.5)',
+                  textShadow: active
+                    ? '0 2px 6px rgba(0, 0, 0, 0.65), 0 0 8px rgba(255, 255, 255, 0.45)'
+                    : '0 1px 3px rgba(0, 0, 0, 0.5)',
                 }}
               >
                 {cat.label}

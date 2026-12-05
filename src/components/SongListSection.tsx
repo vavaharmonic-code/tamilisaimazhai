@@ -34,6 +34,7 @@ interface SongListSectionProps {
   onOpenCreatePlaylist: () => void;
   onOpenTagModal: (song: Song) => void;
   onRefreshDrive: () => void;
+  emptyMessage?: string;
 }
 
 export const SongListSection: React.FC<SongListSectionProps> = ({
@@ -54,6 +55,7 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
   onOpenCreatePlaylist,
   onOpenTagModal,
   onRefreshDrive,
+  emptyMessage,
 }) => {
   const [menuSongId, setMenuSongId] = useState<string | null>(null);
 
@@ -107,9 +109,9 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
             </button>
           </div>
         ) : songs.length === 0 ? (
-          <div className="py-12 px-5 text-center">
-            <p className="text-xs font-medium" style={{ color: theme.textMuted }}>
-              {TA.songList.emptyDrive}
+          <div className="h-full min-h-[120px] py-10 px-5 flex items-center justify-center text-center">
+            <p className="text-xs sm:text-[13px] font-medium" style={{ color: theme.textMuted }}>
+              {emptyMessage || TA.songList.noCategorySelected}
             </p>
           </div>
         ) : (
