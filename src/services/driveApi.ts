@@ -166,48 +166,71 @@ export function prefetchPublicDriveSong(driveFileId: string): void {
 
 /**
  * Downloads the full MP3 binary via the public stream proxy so it can be cached
- * in IndexedDB for 100% offline playback.
+ * in IndexedDB for 100% offline playback. Automatically loops over 1 MB Range
+ * chunks when the server responds with 206 Partial Content (e.g., on Vercel).
  */
 export async function downloadPublicDriveAudioBlob(
   driveFileId: string,
   onProgress?: (percent: number) => void,
   signal?: AbortSignal
 ): Promise<Blob> {
-  const res = await fetch(getPublicStreamUrl(driveFileId), { signal });
-  if (!res.ok) {
-    throw new Error('ஆடியோ கோப்பை பதிவிறக்க முடியவில்லை.');
-  }
+  const url = getPublicStreamUrl(driveFileId);
+  const CHUNK_SIZE = 1024 * 1024;
+  const parts: BlobPart[] = [];
 
-  const contentLengthHeader = res.headers.get('content-length');
-  const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : 0;
-  const contentType = res.headers.get('content-type') || 'audio/mpeg';
-
-  if (contentType.includes('text/html')) {
-    throw new Error('ஆடியோ கோப்பை பதிவிறக்க முடியவில்லை.');
-  }
-
-  if (!res.body || !onProgress) {
-    const blob = await res.blob();
-    onProgress?.(100);
-    return blob;
-  }
-
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let loaded = 0;
+  let offset = 0;
+  let totalBytes = 0;
+  let contentType = 'audio/mpeg';
 
   while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      chunks.push(value);
-      loaded += value.byteLength;
-      if (totalBytes > 0) {
-        onProgress(Math.min(99, Math.round((loaded / totalBytes) * 100)));
+    const res = await fetch(url, {
+      signal,
+      headers: {
+        Range: `bytes=${offset}-${offset + CHUNK_SIZE - 1}`,
+      },
+    });
+
+    if (!res.ok && res.status !== 206) {
+      throw new Error('ஆடியோ கோப்பை பதிவிறக்க முடியவில்லை.');
+    }
+
+    const ct = res.headers.get('content-type') || 'audio/mpeg';
+    if (ct.includes('text/html')) {
+      throw new Error('ஆடியோ கோப்பை பதிவிறக்க முடியவில்லை.');
+    }
+    if (ct.startsWith('audio/')) {
+      contentType = ct;
+    }
+
+    const contentRange = res.headers.get('content-range');
+    if (contentRange) {
+      const totalMatch = contentRange.match(/\/(\d+)$/);
+      if (totalMatch?.[1]) {
+        totalBytes = parseInt(totalMatch[1], 10);
       }
+    }
+
+    const chunkBuf = await res.arrayBuffer();
+    if (chunkBuf.byteLength === 0) break;
+
+    parts.push(chunkBuf);
+    offset += chunkBuf.byteLength;
+
+    if (totalBytes > 0) {
+      onProgress?.(Math.min(99, Math.round((offset / totalBytes) * 100)));
+    }
+
+    // If server returned full file (200) or we reached totalBytes, we're done
+    if (res.status === 200 || (totalBytes > 0 && offset >= totalBytes)) {
+      break;
+    }
+
+    // Safety guard if totalBytes wasn't reported and a partial chunk was smaller than requested
+    if (totalBytes === 0 && chunkBuf.byteLength < CHUNK_SIZE) {
+      break;
     }
   }
 
-  onProgress(100);
-  return new Blob(chunks as BlobPart[], { type: contentType });
+  onProgress?.(100);
+  return new Blob(parts, { type: contentType });
 }
