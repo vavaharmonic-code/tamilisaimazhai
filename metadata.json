@@ -1,0 +1,6 @@
+{
+  "name": "IsaiDrive",
+  "description": "Organize, categorize, tag, and stream your Tamil MP3 collection from Google Drive offline with an interactive Android phone player and customizable green-gradient dark themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

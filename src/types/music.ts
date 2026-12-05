@@ -1,0 +1,111 @@
+export type SongSource = 'drive' | 'local';
+
+export type TamilEra =
+  | '1970s-80s Golden'
+  | '1990s Evergreen'
+  | '2000s Classics'
+  | '2010s Modern'
+  | '2020s Fresh'
+  | 'Uncategorized';
+
+export type TamilMood =
+  | 'Melody'
+  | 'Romantic'
+  | 'Kuthu & Dance'
+  | 'Soulful'
+  | 'Devotional'
+  | 'Folk & Gaana'
+  | 'Rain & Night'
+  | 'BGM & Theme'
+  | 'General';
+
+export interface Song {
+  id: string;
+  source: SongSource;
+  driveFileId?: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationSec: number;
+  folderPath: string;
+  addedAt: number;
+  // Editable Metadata Tags
+  title: string;
+  movie: string;
+  composer: string;
+  singers: string;
+  year: string;
+  era: TamilEra;
+  mood: TamilMood;
+  tags: string[];
+  coverArt: string; // URL path or data URL from ID3 APIC
+  favorite: boolean;
+  isOfflineCached: boolean;
+  playCount: number;
+  lastPlayedAt?: number;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  description: string;
+  coverArt: string;
+  songIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type RepeatMode = 'off' | 'all' | 'one';
+
+export type EqPresetId = 'flat' | 'bass' | 'vocal' | 'acoustic' | 'night' | 'studio';
+
+export interface EqPreset {
+  id: EqPresetId;
+  label: string;
+  gains: [number, number, number, number, number]; // 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz
+}
+
+export type ThemeId =
+  | 'obsidian-lime'
+  | 'emerald-midnight'
+  | 'amoled-mint'
+  | 'moss-graphite'
+  | 'daylight-lime';
+
+export interface ThemeDefinition {
+  id: ThemeId;
+  name: string;
+  description: string;
+  isDark: boolean;
+  appBg: string;
+  surface: string;
+  surfaceElevated: string;
+  border: string;
+  textPrimary: string;
+  textMuted: string;
+  accent: string;
+  accentHover: string;
+  accentText: string;
+  // Iconic green gradient card behind the Android phone (from sample image)
+  stageGradient: string;
+  stageHeadingColor: string;
+  stageSubtextColor: string;
+  // Phone inner screen surface
+  phoneBg: string;
+  phoneSurface: string;
+  phoneBorder: string;
+  phoneText: string;
+  phoneMuted: string;
+  swatch: [string, string, string];
+}
+
+export type WorkspaceTab = 'library' | 'categories' | 'playlists' | 'tagger';
+export type PhoneTab = 'player' | 'browse' | 'playlists' | 'offline';
+export type CategoryDimension = 'composer' | 'era' | 'mood' | 'folder';
+
+export interface DriveScanProgress {
+  scanning: boolean;
+  scannedFolders: number;
+  foundSongs: number;
+  currentFolder: string;
+}

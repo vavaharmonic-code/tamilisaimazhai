@@ -1,0 +1,446 @@
+import express from 'express';
+import fs from 'fs';
+import path from 'path';
+import { Readable } from 'stream';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const DEFAULT_PUBLIC_FOLDER_ID = '1iqIDiHuplQJillm-OveSo4_KcxFQmuKK';
+const DRIVE_ID_REGEX = /^[a-zA-Z0-9_-]{10,80}$/;
+const RANGE_REGEX = /^bytes=(\d*)-(\d*)$/;
+const AUDIO_EXT_REGEX = /\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i;
+const USER_AGENT =
+  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36';
+
+interface PublicDriveTrack {
+  id: string;
+  name: string;
+  folderPath: string;
+}
+
+interface FolderCacheEntry {
+  tracks: PublicDriveTrack[];
+  fetchedAt: number;
+}
+
+interface ResolvedStreamEntry {
+  finalUrl: string;
+  contentType: string;
+  totalSize: number;
+  headChunk: Buffer;
+  cachedAt: number;
+}
+
+const folderCache = new Map<string, FolderCacheEntry>();
+const resolvedStreamCache = new Map<string, ResolvedStreamEntry>();
+const inflightResolves = new Map<string, Promise<ResolvedStreamEntry | null>>();
+
+const FOLDER_CACHE_TTL_MS = 5 * 60 * 1000;
+const STREAM_CACHE_TTL_MS = 20 * 60 * 1000;
+const MAX_STREAM_CACHE_ITEMS = 40;
+const HEAD_CHUNK_SIZE = 131072; // 128 KB instant-start buffer
+
+function decodeHtmlEntities(str: string): string {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/gi, "'")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
+}
+
+function parseEmbeddedFolderHtml(html: string): {
+  files: Array<{ id: string; name: string }>;
+  subfolders: Array<{ id: string; name: string }>;
+} {
+  const files: Array<{ id: string; name: string }> = [];
+  const subfolders: Array<{ id: string; name: string }> = [];
+  const seenFiles = new Set<string>();
+  const seenFolders = new Set<string>();
+
+  const fileRegex =
+    /href="https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)\/[^"]*"[^>]*>[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/g;
+  for (const match of html.matchAll(fileRegex)) {
+    const id = match[1];
+    const name = decodeHtmlEntities(match[2].trim());
+    if (id && name && AUDIO_EXT_REGEX.test(name) && !seenFiles.has(id)) {
+      seenFiles.add(id);
+      files.push({ id, name });
+    }
+  }
+
+  const folderRegex =
+    /href="https:\/\/drive\.google\.com\/drive\/folders\/([a-zA-Z0-9_-]+)[^"]*"[^>]*>[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/g;
+  for (const match of html.matchAll(folderRegex)) {
+    const id = match[1];
+    const name = decodeHtmlEntities(match[2].trim());
+    if (id && name && !seenFolders.has(id)) {
+      seenFolders.add(id);
+      subfolders.push({ id, name });
+    }
+  }
+
+  return { files, subfolders };
+}
+
+async function listPublicDriveFolderRecursive(rootFolderId: string): Promise<PublicDriveTrack[]> {
+  const tracks: PublicDriveTrack[] = [];
+  const visited = new Set<string>([rootFolderId]);
+  const queue: Array<{ id: string; path: string; depth: number }> = [
+    { id: rootFolderId, path: 'தமிழ் பாடல்கள்', depth: 0 },
+  ];
+
+  const MAX_FOLDERS = 25;
+  const MAX_DEPTH = 4;
+  let processed = 0;
+
+  while (queue.length > 0 && processed < MAX_FOLDERS) {
+    const current = queue.shift()!;
+    processed++;
+
+    const url = `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(
+      current.id
+    )}#list`;
+
+    const response = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT },
+    });
+
+    if (!response.ok) {
+      if (processed === 1) {
+        throw new Error(`Unable to read public Google Drive folder (${response.status})`);
+      }
+      continue;
+    }
+
+    const html = await response.text();
+    const { files, subfolders } = parseEmbeddedFolderHtml(html);
+
+    for (const file of files) {
+      tracks.push({
+        id: file.id,
+        name: file.name,
+        folderPath: current.path,
+      });
+    }
+
+    if (current.depth < MAX_DEPTH) {
+      for (const sub of subfolders) {
+        if (!visited.has(sub.id)) {
+          visited.add(sub.id);
+          queue.push({
+            id: sub.id,
+            path: `${current.path} / ${sub.name}`,
+            depth: current.depth + 1,
+          });
+        }
+      }
+    }
+  }
+
+  return tracks;
+}
+
+function isAllowedGoogleHost(urlStr: string): boolean {
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol !== 'https:') return false;
+    return (
+      parsed.hostname === 'drive.usercontent.google.com' ||
+      parsed.hostname === 'drive.google.com' ||
+      parsed.hostname.endsWith('.googleusercontent.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function setStreamCache(fileId: string, entry: ResolvedStreamEntry) {
+  if (resolvedStreamCache.has(fileId)) {
+    resolvedStreamCache.delete(fileId);
+  } else if (resolvedStreamCache.size >= MAX_STREAM_CACHE_ITEMS) {
+    const oldestKey = resolvedStreamCache.keys().next().value;
+    if (oldestKey) resolvedStreamCache.delete(oldestKey);
+  }
+  resolvedStreamCache.set(fileId, entry);
+}
+
+async function resolveAndCacheHeadChunk(fileId: string): Promise<ResolvedStreamEntry | null> {
+  const existing = resolvedStreamCache.get(fileId);
+  if (existing && Date.now() - existing.cachedAt < STREAM_CACHE_TTL_MS) {
+    return existing;
+  }
+
+  const inflight = inflightResolves.get(fileId);
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<ResolvedStreamEntry | null> => {
+    try {
+      const upstreamUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
+        fileId
+      )}&export=download&confirm=t`;
+
+      const upstream = await fetch(upstreamUrl, {
+        headers: {
+          'User-Agent': USER_AGENT,
+          Range: `bytes=0-${HEAD_CHUNK_SIZE - 1}`,
+        },
+        redirect: 'follow',
+      });
+
+      if (!upstream.ok && upstream.status !== 206) {
+        return null;
+      }
+
+      const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
+      if (contentType.includes('text/html')) {
+        return null;
+      }
+
+      const contentRange = upstream.headers.get('content-range');
+      let totalSize = 0;
+      if (contentRange) {
+        const totalMatch = contentRange.match(/\/(\d+)$/);
+        if (totalMatch?.[1]) totalSize = parseInt(totalMatch[1], 10);
+      }
+      if (!totalSize) {
+        const cl = upstream.headers.get('content-length');
+        if (cl) totalSize = parseInt(cl, 10);
+      }
+
+      const headChunk = Buffer.from(await upstream.arrayBuffer());
+      const finalUrl = isAllowedGoogleHost(upstream.url) ? upstream.url : upstreamUrl;
+
+      const entry: ResolvedStreamEntry = {
+        finalUrl,
+        contentType: contentType.startsWith('audio/') ? contentType : 'audio/mpeg',
+        totalSize: totalSize || headChunk.length,
+        headChunk,
+        cachedAt: Date.now(),
+      };
+
+      setStreamCache(fileId, entry);
+      return entry;
+    } catch {
+      return null;
+    } finally {
+      inflightResolves.delete(fileId);
+    }
+  })();
+
+  inflightResolves.set(fileId, task);
+  return task;
+}
+
+async function startServer() {
+  const app = express();
+  app.disable('x-powered-by');
+
+  // Public Google Drive folder listing endpoint (no sign-in required)
+  app.get('/api/drive/folder', async (req, res) => {
+    try {
+      const rawId =
+        typeof req.query.id === 'string' && req.query.id.trim()
+          ? req.query.id.trim()
+          : DEFAULT_PUBLIC_FOLDER_ID;
+
+      if (!DRIVE_ID_REGEX.test(rawId)) {
+        return res.status(400).json({ error: 'Invalid Google Drive folder ID.' });
+      }
+
+      const forceRefresh = req.query.refresh === '1';
+      const cached = folderCache.get(rawId);
+      if (!forceRefresh && cached && Date.now() - cached.fetchedAt < FOLDER_CACHE_TTL_MS) {
+        return res.json({ folderId: rawId, tracks: cached.tracks, cached: true });
+      }
+
+      const tracks = await listPublicDriveFolderRecursive(rawId);
+      folderCache.set(rawId, { tracks, fetchedAt: Date.now() });
+
+      // Quietly pre-warm the very first track's head chunk for instant initial playback
+      if (tracks[0]?.id) {
+        void resolveAndCacheHeadChunk(tracks[0].id);
+      }
+
+      return res.json({ folderId: rawId, tracks, cached: false });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load folder.';
+      return res.status(502).json({ error: message });
+    }
+  });
+
+  // Lightweight pre-warm endpoint so next/hovered tracks start instantaneously
+  app.get('/api/drive/prefetch/:fileId', async (req, res) => {
+    const fileId = req.params.fileId;
+    if (!DRIVE_ID_REGEX.test(fileId)) {
+      return res.status(400).json({ error: 'Invalid audio file ID.' });
+    }
+    const entry = await resolveAndCacheHeadChunk(fileId);
+    return res.json({ ready: Boolean(entry), totalSize: entry?.totalSize ?? 0 });
+  });
+
+  // Fast Public Google Drive MP3 audio streaming proxy with head-chunk cache & HTTP Range support
+  app.get('/api/drive/stream/:fileId', async (req, res) => {
+    try {
+      const fileId = req.params.fileId;
+      if (!DRIVE_ID_REGEX.test(fileId)) {
+        return res.status(400).json({ error: 'Invalid audio file ID.' });
+      }
+
+      const incomingRange = typeof req.headers.range === 'string' ? req.headers.range : '';
+      const rangeMatch = incomingRange ? incomingRange.match(RANGE_REGEX) : null;
+
+      // Fast path: serve initial Range bytes straight from in-memory head chunk (< 5ms!)
+      const cachedEntry = resolvedStreamCache.get(fileId);
+      const validCache =
+        cachedEntry && Date.now() - cachedEntry.cachedAt < STREAM_CACHE_TTL_MS
+          ? cachedEntry
+          : null;
+
+      if (validCache && rangeMatch) {
+        const start = rangeMatch[1] ? parseInt(rangeMatch[1], 10) : 0;
+        const requestedEnd = rangeMatch[2] ? parseInt(rangeMatch[2], 10) : null;
+
+        // If browser asks for bytes=0- (open-ended initial probe) or inside headChunk, serve cached head instantly
+        if (start < validCache.headChunk.length) {
+          const maxEnd = validCache.headChunk.length - 1;
+          const end =
+            requestedEnd !== null ? Math.min(requestedEnd, maxEnd) : maxEnd;
+
+          if (end >= start) {
+            const slice = validCache.headChunk.subarray(start, end + 1);
+            res.status(206);
+            res.setHeader('Content-Type', validCache.contentType);
+            res.setHeader('Accept-Ranges', 'bytes');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            res.setHeader('Content-Length', String(slice.length));
+            res.setHeader(
+              'Content-Range',
+              `bytes ${start}-${end}/${validCache.totalSize}`
+            );
+            return res.end(slice);
+          }
+        }
+      }
+
+      // If no cache yet and browser sends initial open-ended range bytes=0-, warm head chunk & serve immediately
+      if (!validCache && rangeMatch && (!rangeMatch[1] || rangeMatch[1] === '0')) {
+        const warmed = await resolveAndCacheHeadChunk(fileId);
+        if (warmed && warmed.headChunk.length > 0) {
+          const requestedEnd = rangeMatch[2] ? parseInt(rangeMatch[2], 10) : null;
+          const maxEnd = warmed.headChunk.length - 1;
+          const end = requestedEnd !== null ? Math.min(requestedEnd, maxEnd) : maxEnd;
+          if (end >= 0) {
+            const slice = warmed.headChunk.subarray(0, end + 1);
+            res.status(206);
+            res.setHeader('Content-Type', warmed.contentType);
+            res.setHeader('Accept-Ranges', 'bytes');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            res.setHeader('Content-Length', String(slice.length));
+            res.setHeader('Content-Range', `bytes 0-${end}/${warmed.totalSize}`);
+            return res.end(slice);
+          }
+        }
+      }
+
+      // Stream directly from cached final Google media URL (skipping 302 redirect hop)
+      const fallbackUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
+        fileId
+      )}&export=download&confirm=t`;
+      const targetUrl =
+        validCache && isAllowedGoogleHost(validCache.finalUrl)
+          ? validCache.finalUrl
+          : fallbackUrl;
+
+      const upstreamHeaders: Record<string, string> = { 'User-Agent': USER_AGENT };
+      if (rangeMatch) {
+        upstreamHeaders.Range = incomingRange;
+      }
+
+      let upstream = await fetch(targetUrl, {
+        headers: upstreamHeaders,
+        redirect: 'follow',
+      });
+
+      // If cached signed URL expired, seamlessly retry via canonical Drive download URL
+      if (!upstream.ok && upstream.status !== 206 && targetUrl !== fallbackUrl) {
+        resolvedStreamCache.delete(fileId);
+        upstream = await fetch(fallbackUrl, {
+          headers: upstreamHeaders,
+          redirect: 'follow',
+        });
+      }
+
+      if (!upstream.ok && upstream.status !== 206) {
+        return res.status(upstream.status).json({ error: 'Audio stream unavailable.' });
+      }
+
+      const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
+      if (contentType.includes('text/html')) {
+        return res.status(502).json({ error: 'This Drive file is not publicly downloadable.' });
+      }
+
+      res.status(upstream.status);
+      res.setHeader('Content-Type', contentType.startsWith('audio/') ? contentType : 'audio/mpeg');
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) res.setHeader('Content-Length', contentLength);
+
+      const contentRange = upstream.headers.get('content-range');
+      if (contentRange) res.setHeader('Content-Range', contentRange);
+
+      if (!upstream.body) {
+        return res.end();
+      }
+
+      const nodeStream = Readable.fromWeb(
+        upstream.body as unknown as import('stream/web').ReadableStream
+      );
+      nodeStream.on('error', () => {
+        if (!res.headersSent) res.status(502).end();
+        else res.end();
+      });
+      res.on('close', () => {
+        nodeStream.destroy();
+      });
+      nodeStream.pipe(res);
+    } catch {
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Unable to stream audio.' });
+      }
+    }
+  });
+
+  const isProd = process.env.NODE_ENV === 'production';
+  const distDir = path.resolve(__dirname, 'dist');
+
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const port = Number(process.env.PORT) || 3000;
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`Isai Malai server running on http://0.0.0.0:${port}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Server startup failed:', err);
+  process.exit(1);
+});
