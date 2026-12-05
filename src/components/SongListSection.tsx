@@ -123,7 +123,7 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
       {/* Devotional Sub-Category Switcher (இந்து / இஸ்லாமியம் / கிறிஸ்தவம்) */}
       {showDevotionalSubMenu && !showFavoritesOnly && (
         <div
-          className="px-3 sm:px-4 py-2 border-b shrink-0 grid grid-cols-3 gap-1.5"
+          className="px-2.5 sm:px-4 py-2 border-b shrink-0 grid grid-cols-3 gap-1.5 [container-type:inline-size]"
           style={{ borderColor: theme.border }}
           role="tablist"
           aria-label={TA.songList.devotionalPrompt}
@@ -143,7 +143,7 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectDevotionalSub(item.id)}
-                className="py-1.5 px-2 rounded-xl text-[11.5px] sm:text-xs font-semibold border cursor-pointer touch-manipulation transition-all truncate"
+                className="py-1.5 px-1.5 sm:px-2 rounded-xl text-[clamp(9.5px,3.2cqi,12.5px)] font-semibold border cursor-pointer touch-manipulation transition-all whitespace-nowrap leading-tight"
                 style={{
                   backgroundColor: active ? theme.accent : theme.surfaceElevated,
                   borderColor: active ? theme.accent : theme.border,
@@ -160,33 +160,10 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
       {/* Independently Scrolling Song List Area (Player Above Stays Fixed/Sticky) */}
       <div className="flex-1 min-h-0 overflow-y-auto isai-scroll overscroll-contain">
         {showDevotionalSubMenu && !showFavoritesOnly && !devotionalSub ? (
-          <div className="h-full min-h-[140px] py-6 px-4 flex flex-col items-center justify-center gap-3 text-center">
-            <p className="text-xs sm:text-[13px] font-semibold" style={{ color: theme.textPrimary }}>
+          <div className="h-full min-h-[120px] py-10 px-5 flex items-center justify-center text-center">
+            <p className="text-xs sm:text-[13px] font-medium" style={{ color: theme.textMuted }}>
               {TA.songList.devotionalPrompt}
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {(
-                [
-                  { id: 'hindu', label: TA.songList.devotionalHindu },
-                  { id: 'islamic', label: TA.songList.devotionalIslamic },
-                  { id: 'christian', label: TA.songList.devotionalChristian },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectDevotionalSub(item.id)}
-                  className="px-4 py-2 rounded-xl border text-xs sm:text-[13px] font-semibold cursor-pointer touch-manipulation transition-transform active:scale-95"
-                  style={{
-                    backgroundColor: theme.surfaceElevated,
-                    borderColor: theme.accent,
-                    color: theme.textPrimary,
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
           </div>
         ) : isLoadingDrive && songs.length === 0 ? (
           <div
@@ -251,7 +228,7 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
                       isCurrent ? onTogglePlayPause() : onPlaySong(song.id, queueIds)
                     }
                     className="relative w-10 h-10 rounded-xl overflow-hidden shrink-0 cursor-pointer group"
-                    aria-label={song.title}
+                    aria-label={formatSongTitle(song.title)}
                   >
                     <img
                       src={song.coverArt}

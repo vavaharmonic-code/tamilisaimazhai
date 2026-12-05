@@ -873,7 +873,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   </div>
 
                   <div
-                    className="grid grid-cols-3 gap-1 p-0.5 rounded-xl"
+                    className="flex items-center gap-0.5 p-0.5 rounded-xl [container-type:inline-size]"
                     style={{ backgroundColor: theme.phoneSurface }}
                   >
                     {(
@@ -887,7 +887,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => setBrowseFilter(tab.id)}
-                        className="py-1 text-[10px] font-semibold rounded-lg transition-colors cursor-pointer truncate"
+                        className="flex-auto py-1 px-1 text-center font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap leading-tight text-[clamp(7px,4.1cqi,10.5px)]"
                         style={{
                           backgroundColor: browseFilter === tab.id ? theme.accent : 'transparent',
                           color: browseFilter === tab.id ? theme.accentText : theme.phoneMuted,
@@ -1171,7 +1171,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   >
                     <Icon className="w-4 h-4" />
                     {!isDownloadTab && (
-                      <span className="text-[9px] font-semibold tracking-tight leading-normal truncate max-w-full">
+                      <span className="text-[clamp(7.5px,2.2vw,9.5px)] font-semibold tracking-tight leading-normal whitespace-nowrap">
                         {label}
                       </span>
                     )}
