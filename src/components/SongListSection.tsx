@@ -70,17 +70,17 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
     >
       {/* Minimal Header — Title Left + Live Total Song Count Right */}
       <div
-        className="px-4 py-2.5 border-b shrink-0 flex items-center justify-between gap-2"
+        className="px-3 sm:px-4 py-2.5 border-b shrink-0 flex items-center justify-between gap-2"
         style={{ borderColor: theme.border }}
       >
         <h2
-          className="font-display text-[15px] sm:text-base font-bold tracking-tight truncate"
+          className="min-w-0 flex-1 font-display text-[13.5px] sm:text-[15px] font-bold tracking-tight truncate"
           style={{ color: theme.textPrimary }}
         >
           {TA.songList.heading}
         </h2>
         <span
-          className="text-xs sm:text-[13px] font-semibold font-mono-num whitespace-nowrap shrink-0"
+          className="text-[12px] sm:text-[13px] font-bold font-mono-num whitespace-nowrap shrink-0"
           style={{ color: theme.accent }}
           aria-live="polite"
         >

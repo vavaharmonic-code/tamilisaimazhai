@@ -270,7 +270,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
       }}
     >
       {/* Proportionally Slimmer & Taller Centered Android Phone Frame */}
-      <div className="relative mx-auto w-full max-w-[266px] sm:max-w-[282px] flex flex-col items-center justify-center">
+      <div className="relative mx-auto w-full max-w-[274px] sm:max-w-[288px] flex flex-col items-center justify-center">
         {/* Hardware Side Keys */}
         <div
           aria-hidden="true"
@@ -289,13 +289,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             border: '1px solid rgba(255,255,255,0.12)',
           }}
         >
-          {/* Taller Responsive Android Screen — Stays Sticky While Song List Scrolls */}
+          {/* Taller Responsive Android Screen — Guarantees Full Visibility of Volume Control on Mobile */}
           <div
             className="rounded-[25px] overflow-hidden flex flex-col"
             style={{
               backgroundColor: theme.phoneBg,
               color: theme.phoneText,
-              height: 'clamp(432px, 55dvh, 496px)',
+              height: 'clamp(458px, 58dvh, 520px)',
             }}
           >
             {/* Live Android Status Bar with Punch-Hole Camera */}
@@ -444,7 +444,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             >
               {/* TAB 1: NOW PLAYING / EQUALIZER */}
               {phoneTab === 'player' && (
-                <div className="flex flex-col h-full min-h-0 justify-between gap-2">
+                <div className="flex flex-col h-full min-h-0 justify-between gap-1.5">
                   {showEq ? (
                     <div
                       className="flex flex-col h-full justify-between gap-2 touch-none overscroll-none select-none"
@@ -579,13 +579,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                     </div>
                   ) : (
                     <>
-                      {/* Flexible Album Artwork & Live Web Audio Visualizer (Shrinks Gracefully So Controls Never Clip) */}
-                      <div className="relative w-full flex-1 min-h-[88px] max-h-[168px] rounded-xl overflow-hidden shadow-md">
+                      {/* Flexible Album Artwork & Live Web Audio Visualizer (Absolute Image Prevents Flex Overflow) */}
+                      <div className="relative w-full flex-1 min-h-[84px] max-h-[164px] rounded-xl overflow-hidden shadow-md">
                         <img
                           src={currentSong?.coverArt || ARTWORK_ASSETS.melody}
                           alt={currentSong ? currentSong.title : TA.player.selectSong}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
+                          className="absolute inset-0 w-full h-full object-cover"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
 
