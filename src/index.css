@@ -65,6 +65,21 @@ input[type='range'].isai-range:hover::-webkit-slider-thumb {
   transform: scale(1.18);
 }
 
+input[type='range'].isai-range::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+input[type='range'].isai-range::-moz-range-thumb {
+  height: 14px;
+  width: 14px;
+  border-radius: 999px;
+  background: var(--accent-primary, #84e835);
+  border: 2px solid #090d0a;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
 input[type='range'].isai-range:focus-visible {
   outline: 2px solid var(--accent-primary, #84e835);
   outline-offset: 4px;

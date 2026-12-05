@@ -44,6 +44,7 @@ export const TA = {
   },
   songList: {
     heading: 'தமிழ் MP3 பாடல் பட்டியல்',
+    countUnit: 'பாடல்',
     loadingFromDrive: 'கூகுள் டிரைவிலிருந்து பாடல்களை ஏற்றுகிறது...',
     playAll: 'அனைத்தையும் இசை',
     refresh: 'புதுப்பி',

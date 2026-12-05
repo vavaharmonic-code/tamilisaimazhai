@@ -485,7 +485,7 @@ export default function App() {
       </header>
 
       {/* Full-Screen Sticky Player + Independently Scrolling Song List */}
-      <main className="flex-1 min-h-0 w-full max-w-[500px] mx-auto px-2.5 sm:px-4 pt-2.5 pb-2.5 flex flex-col gap-2.5 overflow-hidden">
+      <main className="flex-1 min-h-0 w-full max-w-[500px] mx-auto px-2.5 sm:px-4 pt-2 pb-2 flex flex-col gap-2 overflow-hidden">
         {/* 1. Compact Green-Gradient Mobile Player — Always Pinned on Screen */}
         <AndroidPhonePlayer
           theme={theme}
