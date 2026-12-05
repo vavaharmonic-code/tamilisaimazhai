@@ -1,6 +1,10 @@
 import { EqPreset, TamilEra, TamilMood, ThemeDefinition, ThemeId } from '../types/music';
 
-export const DEFAULT_DRIVE_FOLDER_ID = '1iqIDiHuplQJillm-OveSo4_KcxFQmuKK';
+export const DEFAULT_DRIVE_FOLDER_IDS = [
+  '1iqIDiHuplQJillm-OveSo4_KcxFQmuKK',
+  '15irKq7_P9-jACpcvV7U7vm-GcoMCGBTV',
+] as const;
+export const DEFAULT_DRIVE_FOLDER_ID = DEFAULT_DRIVE_FOLDER_IDS.join(',');
 export const DEFAULT_DRIVE_FOLDER_URL =
   'https://drive.google.com/drive/folders/1iqIDiHuplQJillm-OveSo4_KcxFQmuKK?usp=sharing';
 

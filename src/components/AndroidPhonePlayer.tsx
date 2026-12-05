@@ -32,7 +32,7 @@ import { TA } from '../constants/i18n';
 import { ARTWORK_ASSETS, EQ_LABELS, EQ_PRESETS } from '../constants/themes';
 import { prefetchPublicDriveSong } from '../services/driveApi';
 import { EqPresetId, PhoneTab, Playlist, RepeatMode, Song, ThemeDefinition } from '../types/music';
-import { formatBytes, formatTime } from '../utils/tamilMetadata';
+import { formatBytes, formatSongTitle, formatTime } from '../utils/tamilMetadata';
 
 interface BatteryManagerLike extends EventTarget {
   charging: boolean;
@@ -230,15 +230,9 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
     else if (browseFilter === 'favorites') list = list.filter((s) => s.favorite);
 
     if (q) {
-      list = list.filter(
-        (s) =>
-          s.title.toLowerCase().includes(q) ||
-          s.movie.toLowerCase().includes(q) ||
-          s.composer.toLowerCase().includes(q) ||
-          s.singers.toLowerCase().includes(q)
-      );
+      list = list.filter((s) => formatSongTitle(s.title).toLowerCase().includes(q));
     }
-    return list.slice(0, 80);
+    return list.slice(0, 120);
   }, [songs, phoneSearch, browseFilter]);
 
   const progressRatio = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -608,22 +602,14 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         </div>
                       </div>
 
-                      {/* Song Title & Clean Unboxed Metadata */}
-                      <div className="flex items-center justify-between gap-2 shrink-0">
+                      {/* Clean Song Title Only */}
+                      <div className="flex items-center justify-between gap-2 shrink-0 py-0.5">
                         <div className="min-w-0 flex-1">
                           <h2 className="font-display text-[14px] font-bold truncate leading-snug">
-                            {currentSong ? currentSong.title : TA.player.selectSong}
-                          </h2>
-                          <p
-                            className="text-[10.5px] truncate"
-                            style={{ color: theme.phoneMuted }}
-                          >
                             {currentSong
-                              ? [currentSong.movie, currentSong.composer, currentSong.year]
-                                  .filter(Boolean)
-                                  .join(' · ')
-                              : TA.player.selectSongSub}
-                          </p>
+                              ? formatSongTitle(currentSong.title)
+                              : TA.player.selectSong}
+                          </h2>
                         </div>
 
                         {currentSong && (
@@ -925,16 +911,10 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                             />
                             <div className="min-w-0 flex-1">
                               <p
-                                className="text-[11.5px] font-semibold truncate"
+                                className="text-[12px] font-semibold truncate"
                                 style={{ color: active ? theme.accent : theme.phoneText }}
                               >
-                                {song.title}
-                              </p>
-                              <p
-                                className="text-[10px] truncate"
-                                style={{ color: theme.phoneMuted }}
-                              >
-                                {song.movie} · {song.composer}
+                                {formatSongTitle(song.title)}
                               </p>
                             </div>
                             {song.isOfflineCached && (
@@ -1102,16 +1082,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                           />
                           <div className="min-w-0 flex-1">
                             <p
-                              className="text-[11.5px] font-semibold truncate"
+                              className="text-[12px] font-semibold truncate"
                               style={{
                                 color:
                                   currentSong?.id === song.id ? theme.accent : theme.phoneText,
                               }}
                             >
-                              {song.title}
-                            </p>
-                            <p className="text-[10px] truncate" style={{ color: theme.phoneMuted }}>
-                              {song.movie} · {formatBytes(song.sizeBytes)}
+                              {formatSongTitle(song.title)}
                             </p>
                           </div>
                         </button>

@@ -55,18 +55,44 @@ function toTitleCaseIfAllCaps(text: string): string {
   return text;
 }
 
-export function cleanFileTitle(fileName: string): string {
-  let name = fileName.replace(/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i, '');
-  name = name
-    .replace(/\[?(masstamilan|starmusiq|sensongs|isaimini|tamilwire|tamiltunes|kuttyweb|pagalworld|mp3juices)[^\]]*\]?/gi, '')
-    .replace(/\(?\b(320\s*kbps|128\s*kbps|192\s*kbps|256\s*kbps|hq|hd|vbr|mp3|full\s*song|official\s*audio|lyric\s*video)\b\)?/gi, '')
-    .replace(/^\d{1,3}[\s._-]+/, '')
-    .replace(/[_]+/g, ' ')
-    .replace(/\s*-\s*$/g, '')
+export function formatSongTitle(rawTitle: string): string {
+  const cleaned = rawTitle
+    .replace(/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i, '')
+    .replace(
+      /[-–—_\s]*\[?(masstamilan|starmusiq|sensongs|isaimini|tamilwire|tamiltunes|kuttyweb|pagalworld|mp3juices)(\.[a-z]+)?[^\]]*\]?/gi,
+      ''
+    )
+    .replace(/\s*[-–—_]+\s*ARR\b/gi, '')
+    .replace(/\s*[\(\[]\s*ARR\s*[\)\]]/gi, '')
+    .replace(/\bARR\s*[-–—_]+\s*/gi, '')
+    .replace(/\s+ARR$/i, '')
+    .replace(/[-–—_\s]+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 
-  return toTitleCaseIfAllCaps(name || fileName.replace(/\.[^.]+$/, ''));
+  return toTitleCaseIfAllCaps(cleaned || rawTitle);
+}
+
+export function cleanFileTitle(fileName: string): string {
+  let name = fileName.replace(/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i, '');
+  name = name
+    .replace(
+      /[-–—_\s]*\[?(masstamilan|starmusiq|sensongs|isaimini|tamilwire|tamiltunes|kuttyweb|pagalworld|mp3juices)(\.[a-z]+)?[^\]]*\]?/gi,
+      ''
+    )
+    .replace(/\s*[-–—_]+\s*ARR\b/gi, '')
+    .replace(/\s*[\(\[]\s*ARR\s*[\)\]]/gi, '')
+    .replace(/\bARR\s*[-–—_]+\s*/gi, '')
+    .replace(/\s+ARR$/i, '')
+    .replace(/\(?\b(320\s*kbps|128\s*kbps|192\s*kbps|256\s*kbps|hq|hd|vbr|mp3|full\s*song|official\s*audio|lyric\s*video)\b\)?/gi, '')
+    .replace(/^\d{1,3}[._]\s*/, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/(?<=\S)-(?=\S)/g, ' ')
+    .replace(/\s*[-–—]+\s*$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  return formatSongTitle(name || fileName.replace(/\.[^.]+$/, ''));
 }
 
 export function detectEra(text: string, year?: string): TamilEra {

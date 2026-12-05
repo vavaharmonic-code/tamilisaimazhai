@@ -9,6 +9,7 @@ import {
 } from '../services/driveApi';
 import { getOfflineAudioBlob } from '../services/offlineDb';
 import { EqPresetId, RepeatMode, Song } from '../types/music';
+import { formatSongTitle } from '../utils/tamilMetadata';
 
 interface UseAudioPlayerOptions {
   songsById: Map<string, Song>;
@@ -24,6 +25,7 @@ export function useAudioPlayer({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const filtersRef = useRef<BiquadFilterNode[]>([]);
+  const gainNodeRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const objectUrlRef = useRef<string | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -58,6 +60,12 @@ export function useAudioPlayer({
   const songsByIdRef = useRef(songsById);
   const eqGainsRef = useRef(eqGains);
   const eqEnabledRef = useRef(eqEnabled);
+  const volumeRef = useRef(volume);
+  const isMutedRef = useRef(isMuted);
+  const playbackRateRef = useRef(playbackRate);
+  const onSongUpdatedRef = useRef(onSongUpdated);
+  const onNotifyRef = useRef(onNotify);
+  const playNextRef = useRef<() => void>(() => {});
 
   queueIdsRef.current = queueIds;
   currentIndexRef.current = currentIndex;
@@ -66,6 +74,28 @@ export function useAudioPlayer({
   songsByIdRef.current = songsById;
   eqGainsRef.current = eqGains;
   eqEnabledRef.current = eqEnabled;
+  volumeRef.current = volume;
+  isMutedRef.current = isMuted;
+  playbackRateRef.current = playbackRate;
+  onSongUpdatedRef.current = onSongUpdated;
+  onNotifyRef.current = onNotify;
+
+  const syncVolumeToAudio = useCallback((vol: number, muted: boolean) => {
+    const effective = muted ? 0 : Math.max(0, Math.min(1, vol));
+    const ctx = audioCtxRef.current;
+    const gainNode = gainNodeRef.current;
+
+    if (ctx && gainNode) {
+      if (audioRef.current) {
+        audioRef.current.volume = 1;
+      }
+      const now = ctx.currentTime;
+      gainNode.gain.cancelScheduledValues(now);
+      gainNode.gain.setTargetAtTime(effective, now, 0.015);
+    } else if (audioRef.current) {
+      audioRef.current.volume = effective;
+    }
+  }, []);
 
   const syncFiltersToAudioGraph = useCallback(
     (gains: [number, number, number, number, number], enabled: boolean) => {
@@ -90,6 +120,7 @@ export function useAudioPlayer({
         audioCtxRef.current.resume().catch(() => {});
       }
       syncFiltersToAudioGraph(eqGainsRef.current, eqEnabledRef.current);
+      syncVolumeToAudio(volumeRef.current, isMutedRef.current);
       return;
     }
 
@@ -118,6 +149,10 @@ export function useAudioPlayer({
       compressor.attack.value = 0.005;
       compressor.release.value = 0.15;
 
+      // Dedicated GainNode ensures smooth volume & mute on Desktop, Android, AND iOS Safari
+      const gainNode = ctx.createGain();
+      gainNode.gain.value = isMutedRef.current ? 0 : volumeRef.current;
+
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 64;
       analyser.smoothingTimeConstant = 0.78;
@@ -128,11 +163,14 @@ export function useAudioPlayer({
         node = f;
       }
       node.connect(compressor);
-      compressor.connect(analyser);
+      compressor.connect(gainNode);
+      gainNode.connect(analyser);
       analyser.connect(ctx.destination);
 
+      audioRef.current.volume = 1;
       audioCtxRef.current = ctx;
       filtersRef.current = filters;
+      gainNodeRef.current = gainNode;
       analyserRef.current = analyser;
 
       if (ctx.state === 'suspended') {
@@ -141,7 +179,7 @@ export function useAudioPlayer({
     } catch {
       // Fallback: direct HTMLAudioElement playback
     }
-  }, [syncFiltersToAudioGraph]);
+  }, [syncFiltersToAudioGraph, syncVolumeToAudio]);
 
   const prefetchNextInQueue = useCallback((queue: string[], idx: number) => {
     if (queue.length <= 1) return;
@@ -193,9 +231,9 @@ export function useAudioPlayer({
           return;
         }
 
-        audio.playbackRate = playbackRate;
-        audio.volume = isMuted ? 0 : volume;
+        audio.playbackRate = playbackRateRef.current;
         ensureAudioGraph();
+        syncVolumeToAudio(volumeRef.current, isMutedRef.current);
 
         try {
           await audio.play();
@@ -207,6 +245,7 @@ export function useAudioPlayer({
             audio.crossOrigin = 'anonymous';
             audio.src = getDirectDriveStreamUrl(song.driveFileId);
             ensureAudioGraph();
+            syncVolumeToAudio(volumeRef.current, isMutedRef.current);
             await audio.play();
           } else {
             throw playErr;
@@ -225,7 +264,7 @@ export function useAudioPlayer({
           );
         }
 
-        onSongUpdated({
+        onSongUpdatedRef.current({
           ...song,
           playCount: song.playCount + 1,
           lastPlayedAt: Date.now(),
@@ -235,10 +274,10 @@ export function useAudioPlayer({
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setIsBuffering(false);
         setIsPlaying(false);
-        onNotify(TA.toasts.streamError, 'error');
+        onNotifyRef.current(TA.toasts.streamError, 'error');
       }
     },
-    [ensureAudioGraph, isMuted, onNotify, onSongUpdated, playbackRate, prefetchNextInQueue, volume]
+    [ensureAudioGraph, prefetchNextInQueue, syncVolumeToAudio]
   );
 
   const playSong = useCallback(
@@ -343,26 +382,35 @@ export function useAudioPlayer({
     setCurrentTime(audio.currentTime);
   }, []);
 
-  const setVolume = useCallback((val: number) => {
-    const clamped = Math.max(0, Math.min(1, val));
-    setVolumeState(clamped);
-    setIsMuted(clamped === 0);
-    if (audioRef.current) {
-      audioRef.current.volume = clamped;
-    }
-  }, []);
+  playNextRef.current = playNext;
+
+  const setVolume = useCallback(
+    (val: number) => {
+      const clamped = Math.max(0, Math.min(1, val));
+      volumeRef.current = clamped;
+      isMutedRef.current = clamped === 0;
+      setVolumeState(clamped);
+      setIsMuted(clamped === 0);
+      syncVolumeToAudio(clamped, clamped === 0);
+    },
+    [syncVolumeToAudio]
+  );
 
   const toggleMute = useCallback(() => {
-    setIsMuted((prev) => {
-      const next = !prev;
-      if (audioRef.current) {
-        audioRef.current.volume = next ? 0 : volume;
-      }
-      return next;
-    });
-  }, [volume]);
+    const nextMuted = !isMutedRef.current;
+    let nextVol = volumeRef.current;
+    if (!nextMuted && nextVol === 0) {
+      nextVol = 0.85;
+      volumeRef.current = nextVol;
+      setVolumeState(nextVol);
+    }
+    isMutedRef.current = nextMuted;
+    setIsMuted(nextMuted);
+    syncVolumeToAudio(nextVol, nextMuted);
+  }, [syncVolumeToAudio]);
 
   const setPlaybackRate = useCallback((rate: number) => {
+    playbackRateRef.current = rate;
     setPlaybackRateState(rate);
     if (audioRef.current) {
       audioRef.current.playbackRate = rate;
@@ -447,7 +495,7 @@ export function useAudioPlayer({
         const activeId = queueIdsRef.current[currentIndexRef.current];
         const activeSong = activeId ? songsByIdRef.current.get(activeId) : undefined;
         if (activeSong && Math.abs((activeSong.durationSec || 0) - dur) > 2) {
-          onSongUpdated({ ...activeSong, durationSec: Math.round(dur) });
+          onSongUpdatedRef.current({ ...activeSong, durationSec: Math.round(dur) });
         }
       }
     };
@@ -456,7 +504,7 @@ export function useAudioPlayer({
         audio.currentTime = 0;
         audio.play().catch(() => {});
       } else {
-        playNext();
+        playNextRef.current();
       }
     };
     const handlePause = () => setIsPlaying(false);
@@ -486,7 +534,7 @@ export function useAudioPlayer({
         URL.revokeObjectURL(objectUrlRef.current);
       }
     };
-  }, [onSongUpdated, playNext]);
+  }, []);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -539,9 +587,9 @@ export function useAudioPlayer({
   useEffect(() => {
     if (!('mediaSession' in navigator) || !currentSong) return;
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: currentSong.title,
-      artist: currentSong.composer || currentSong.singers || 'தமிழ் இசை',
-      album: currentSong.movie,
+      title: formatSongTitle(currentSong.title),
+      artist: 'இசை மழை',
+      album: '',
       artwork: currentSong.coverArt ? [{ src: currentSong.coverArt, sizes: '512x512' }] : [],
     });
     navigator.mediaSession.setActionHandler('play', () => void togglePlayPause());

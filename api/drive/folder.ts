@@ -1,6 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const DEFAULT_PUBLIC_FOLDER_ID = '1iqIDiHuplQJillm-OveSo4_KcxFQmuKK';
+const DEFAULT_PUBLIC_FOLDER_IDS = [
+  '1iqIDiHuplQJillm-OveSo4_KcxFQmuKK',
+  '15irKq7_P9-jACpcvV7U7vm-GcoMCGBTV',
+];
 const DRIVE_ID_REGEX = /^[a-zA-Z0-9_-]{10,80}$/;
 const AUDIO_EXT_REGEX = /\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i;
 const USER_AGENT =
@@ -126,19 +129,39 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   try {
     const parsedUrl = new URL(req.url || '/api/drive/folder', 'http://localhost');
-    const rawId = parsedUrl.searchParams.get('id')?.trim() || DEFAULT_PUBLIC_FOLDER_ID;
+    const rawParam = parsedUrl.searchParams.get('id')?.trim() || '';
+    const folderIds = rawParam
+      ? rawParam
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 5)
+      : DEFAULT_PUBLIC_FOLDER_IDS;
 
-    if (!DRIVE_ID_REGEX.test(rawId)) {
+    if (folderIds.length === 0 || folderIds.some((id) => !DRIVE_ID_REGEX.test(id))) {
       res.statusCode = 400;
       res.end(JSON.stringify({ error: 'Invalid Google Drive folder ID.' }));
       return;
     }
 
-    const tracks = await listPublicDriveFolderRecursive(rawId);
+    const perFolderResults = await Promise.all(
+      folderIds.map((fid) => listPublicDriveFolderRecursive(fid))
+    );
+
+    const seenIds = new Set<string>();
+    const tracks: PublicDriveTrack[] = [];
+    for (const list of perFolderResults) {
+      for (const item of list) {
+        if (!seenIds.has(item.id)) {
+          seenIds.add(item.id);
+          tracks.push(item);
+        }
+      }
+    }
 
     res.statusCode = 200;
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
-    res.end(JSON.stringify({ folderId: rawId, tracks, cached: false }));
+    res.end(JSON.stringify({ folderId: folderIds.join(','), tracks, cached: false }));
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to load folder.';
     res.statusCode = 502;

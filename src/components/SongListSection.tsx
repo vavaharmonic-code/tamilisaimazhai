@@ -14,7 +14,7 @@ import {
 import { TA } from '../constants/i18n';
 import { prefetchPublicDriveSong } from '../services/driveApi';
 import { Playlist, Song, ThemeDefinition } from '../types/music';
-import { formatTime } from '../utils/tamilMetadata';
+import { formatSongTitle } from '../utils/tamilMetadata';
 
 interface SongListSectionProps {
   theme: ThemeDefinition;
@@ -169,11 +169,11 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
                     </div>
                   </button>
 
-                  {/* Song Title & Clean Unboxed Tamil Metadata */}
+                  {/* Song Title Only (No Subtitles, No - ARR) */}
                   <button
                     type="button"
                     onClick={() => onPlaySong(song.id, queueIds)}
-                    className="min-w-0 flex-1 text-left cursor-pointer"
+                    className="min-w-0 flex-1 text-left cursor-pointer py-1"
                   >
                     <p
                       className="text-[13px] font-semibold truncate"
@@ -185,17 +185,7 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
                       >
                         {trackNum}.
                       </span>
-                      {song.title}
-                    </p>
-                    <p className="text-[11px] truncate mt-0.5" style={{ color: theme.textMuted }}>
-                      {[
-                        song.movie,
-                        song.composer,
-                        song.durationSec > 0 ? formatTime(song.durationSec) : '',
-                        song.isOfflineCached ? TA.phoneTabs.offline : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {formatSongTitle(song.title)}
                     </p>
                   </button>
 

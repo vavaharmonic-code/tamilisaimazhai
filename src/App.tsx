@@ -31,7 +31,7 @@ import {
 } from './services/offlineDb';
 import { Playlist, Song, ThemeId } from './types/music';
 import { parseMp3Id3Tags } from './utils/id3Parser';
-import { inferTamilMetadata } from './utils/tamilMetadata';
+import { formatSongTitle, inferTamilMetadata } from './utils/tamilMetadata';
 
 const PLAYBACK_RATES = [1, 1.25, 1.5, 0.75] as const;
 const SLEEP_TIMERS = [0, 15, 30, 60] as const;
@@ -155,6 +155,7 @@ export default function App() {
         if (!active) return;
         restoredSongs = storedSongs.map((s) => ({
           ...s,
+          title: formatSongTitle(s.title),
           isOfflineCached: stats.cachedIds.has(s.id),
         }));
         setSongs(restoredSongs);

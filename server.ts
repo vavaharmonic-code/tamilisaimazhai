@@ -7,7 +7,10 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DEFAULT_PUBLIC_FOLDER_ID = '1iqIDiHuplQJillm-OveSo4_KcxFQmuKK';
+const DEFAULT_PUBLIC_FOLDER_IDS = [
+  '1iqIDiHuplQJillm-OveSo4_KcxFQmuKK',
+  '15irKq7_P9-jACpcvV7U7vm-GcoMCGBTV',
+];
 const DRIVE_ID_REGEX = /^[a-zA-Z0-9_-]{10,80}$/;
 const RANGE_REGEX = /^bytes=(\d*)-(\d*)$/;
 const AUDIO_EXT_REGEX = /\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i;
@@ -240,33 +243,52 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
 
-  // Public Google Drive folder listing endpoint (no sign-in required)
+  // Public Google Drive folder listing endpoint (supports multiple folders, no sign-in required)
   app.get('/api/drive/folder', async (req, res) => {
     try {
-      const rawId =
-        typeof req.query.id === 'string' && req.query.id.trim()
-          ? req.query.id.trim()
-          : DEFAULT_PUBLIC_FOLDER_ID;
+      const rawParam = typeof req.query.id === 'string' ? req.query.id.trim() : '';
+      const folderIds = rawParam
+        ? rawParam
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, 5)
+        : DEFAULT_PUBLIC_FOLDER_IDS;
 
-      if (!DRIVE_ID_REGEX.test(rawId)) {
+      if (folderIds.length === 0 || folderIds.some((id) => !DRIVE_ID_REGEX.test(id))) {
         return res.status(400).json({ error: 'Invalid Google Drive folder ID.' });
       }
 
+      const cacheKey = folderIds.join(',');
       const forceRefresh = req.query.refresh === '1';
-      const cached = folderCache.get(rawId);
+      const cached = folderCache.get(cacheKey);
       if (!forceRefresh && cached && Date.now() - cached.fetchedAt < FOLDER_CACHE_TTL_MS) {
-        return res.json({ folderId: rawId, tracks: cached.tracks, cached: true });
+        return res.json({ folderId: cacheKey, tracks: cached.tracks, cached: true });
       }
 
-      const tracks = await listPublicDriveFolderRecursive(rawId);
-      folderCache.set(rawId, { tracks, fetchedAt: Date.now() });
+      const perFolderResults = await Promise.all(
+        folderIds.map((fid) => listPublicDriveFolderRecursive(fid))
+      );
+
+      const seenIds = new Set<string>();
+      const tracks: PublicDriveTrack[] = [];
+      for (const list of perFolderResults) {
+        for (const item of list) {
+          if (!seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            tracks.push(item);
+          }
+        }
+      }
+
+      folderCache.set(cacheKey, { tracks, fetchedAt: Date.now() });
 
       // Quietly pre-warm the very first track's head chunk for instant initial playback
       if (tracks[0]?.id) {
         void resolveAndCacheHeadChunk(tracks[0].id);
       }
 
-      return res.json({ folderId: rawId, tracks, cached: false });
+      return res.json({ folderId: cacheKey, tracks, cached: false });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load folder.';
       return res.status(502).json({ error: message });
@@ -428,9 +450,59 @@ async function startServer() {
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
       appType: 'spa',
     });
+
+    // When HMR is disabled in middlewareMode, serve Vite's client helpers without opening a failing WebSocket
+    app.get('/@vite/client', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.send(`
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  }
+  style.textContent = content;
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  const noop = () => {};
+  return {
+    data: {},
+    accept: noop,
+    acceptExports: noop,
+    dispose: noop,
+    prune: noop,
+    decline: noop,
+    invalidate: noop,
+    on: noop,
+    off: noop,
+    send: noop,
+  };
+}
+export function injectQuery(url) {
+  return url;
+}
+export class ErrorOverlay extends HTMLElement {}
+`);
+    });
+
     app.use(vite.middlewares);
   } else if (fs.existsSync(distDir)) {
     app.use(express.static(distDir));
@@ -441,7 +513,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {
-    console.log(`Isai Malai server running on http://0.0.0.0:${port}`);
+    console.log(`Isai Mazhai server running on http://0.0.0.0:${port}`);
   });
 }
 

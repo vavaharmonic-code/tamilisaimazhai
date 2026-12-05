@@ -14,8 +14,8 @@ export const TA = {
     offline: 'பதிவிறக்கம்',
   },
   player: {
-    selectSong: 'தமிழ் பாடலைத் தேர்ந்தெடுக்கவும்',
-    selectSongSub: 'கீழே உள்ள பாடல் பட்டியலிலிருந்து உடனே கேளுங்கள்',
+    selectSong: 'பாடலைத் தேர்ந்தெடுக்கவும்',
+    selectSongSub: '',
     loading: 'ஏற்றுகிறது...',
     eqDone: 'முடிந்தது',
     eqOn: 'இயக்கம்',

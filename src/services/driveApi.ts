@@ -1,7 +1,7 @@
 import { DEFAULT_DRIVE_FOLDER_ID } from '../constants/themes';
 import driveCatalogSnapshot from '../data/driveCatalog.json';
 import { Song } from '../types/music';
-import { inferTamilMetadata } from '../utils/tamilMetadata';
+import { formatSongTitle, inferTamilMetadata } from '../utils/tamilMetadata';
 
 interface PublicDriveTrackDto {
   id: string;
@@ -35,6 +35,7 @@ function mapTracksToSongs(
     if (existing) {
       return {
         ...existing,
+        title: formatSongTitle(existing.title),
         fileName: item.name,
         folderPath: item.folderPath || existing.folderPath,
         isOfflineCached: cachedIds.has(id),
