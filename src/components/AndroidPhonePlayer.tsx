@@ -26,6 +26,7 @@ import {
   VolumeX,
   Wifi,
   WifiOff,
+  X,
   Zap,
 } from 'lucide-react';
 import { TA } from '../constants/i18n';
@@ -238,7 +239,19 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
     else if (browseFilter === 'favorites') list = list.filter((s) => s.favorite);
 
     if (q) {
-      list = list.filter((s) => formatSongTitle(s.title).toLowerCase().includes(q));
+      list = list.filter((s) => {
+        const haystack = [
+          formatSongTitle(s.title),
+          s.movie,
+          s.composer,
+          s.singers,
+          s.folderPath,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(q);
+      });
     }
     return list.slice(0, 120);
   }, [songs, phoneSearch, browseFilter]);
@@ -870,6 +883,17 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       className="w-full bg-transparent text-xs focus:outline-none"
                       style={{ color: theme.phoneText }}
                     />
+                    {phoneSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setPhoneSearch('')}
+                        className="p-0.5 rounded-full cursor-pointer shrink-0 opacity-75 hover:opacity-100"
+                        style={{ color: theme.phoneMuted }}
+                        aria-label="அழி"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   <div

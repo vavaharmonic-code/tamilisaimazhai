@@ -373,9 +373,11 @@ export default function App() {
     return map;
   }, [songs, devotionalCatalogs]);
 
+  const allCatalogSongs = useMemo(() => Array.from(songsById.values()), [songsById]);
+
   const favoriteSongs = useMemo(
-    () => Array.from(songsById.values()).filter((s) => s.favorite),
-    [songsById]
+    () => allCatalogSongs.filter((s) => s.favorite),
+    [allCatalogSongs]
   );
 
   const activeListSongs = useMemo(() => {
@@ -744,7 +746,7 @@ export default function App() {
         {/* 1. Compact Green-Gradient Mobile Player — Always Pinned on Screen */}
         <AndroidPhonePlayer
           theme={theme}
-          songs={activeListSongs}
+          songs={allCatalogSongs}
           playlists={playlists}
           currentSong={player.currentSong}
           isPlaying={player.isPlaying}
