@@ -417,6 +417,11 @@ async function startServer() {
     }
   });
 
+  // Ensure any unknown /api route returns valid JSON instead of HTML/plain text
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API route not found.' });
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(__dirname, 'dist');
 

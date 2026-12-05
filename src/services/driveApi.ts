@@ -1,4 +1,5 @@
 import { DEFAULT_DRIVE_FOLDER_ID } from '../constants/themes';
+import driveCatalogSnapshot from '../data/driveCatalog.json';
 import { Song } from '../types/music';
 import { inferTamilMetadata } from '../utils/tamilMetadata';
 
@@ -14,29 +15,20 @@ interface PublicFolderResponse {
   error?: string;
 }
 
-/**
- * Loads all public MP3 tracks directly from the server's public Google Drive proxy
- * without requiring any Google Sign-In.
- */
-export async function fetchPublicDriveSongs(
-  folderId: string = DEFAULT_DRIVE_FOLDER_ID,
+let backendProxyAvailable = true;
+
+export function isDriveProxyAvailable(): boolean {
+  return backendProxyAvailable;
+}
+
+function mapTracksToSongs(
+  tracks: PublicDriveTrackDto[],
   existingSongs: Song[],
-  cachedIds: Set<string>,
-  forceRefresh = false
-): Promise<Song[]> {
-  const params = new URLSearchParams({ id: folderId });
-  if (forceRefresh) params.set('refresh', '1');
-
-  const res = await fetch(`/api/drive/folder?${params.toString()}`);
-  const data = (await res.json()) as PublicFolderResponse;
-
-  if (!res.ok) {
-    throw new Error(data.error || 'கூகுள் டிரைவ் கோப்புறையை ஏற்ற முடியவில்லை.');
-  }
-
+  cachedIds: Set<string>
+): Song[] {
   const existingById = new Map(existingSongs.map((s) => [s.id, s]));
 
-  return (data.tracks ?? []).map((item, idx) => {
+  return tracks.map((item, idx) => {
     const id = `drive_${item.id}`;
     const existing = existingById.get(id);
 
@@ -76,14 +68,96 @@ export async function fetchPublicDriveSongs(
   });
 }
 
+function getFallbackCatalogTracks(folderId: string): PublicDriveTrackDto[] {
+  const snapshot = driveCatalogSnapshot as PublicFolderResponse;
+  if (
+    snapshot &&
+    snapshot.folderId === folderId &&
+    Array.isArray(snapshot.tracks) &&
+    snapshot.tracks.length > 0
+  ) {
+    return snapshot.tracks;
+  }
+  return [];
+}
+
+/**
+ * Loads all public MP3 tracks directly from the server's public Google Drive proxy
+ * without requiring any Google Sign-In. Safely falls back to the synced Drive
+ * catalog if running in a static-only environment where /api routes aren't active.
+ */
+export async function fetchPublicDriveSongs(
+  folderId: string = DEFAULT_DRIVE_FOLDER_ID,
+  existingSongs: Song[],
+  cachedIds: Set<string>,
+  forceRefresh = false
+): Promise<Song[]> {
+  const params = new URLSearchParams({ id: folderId });
+  if (forceRefresh) params.set('refresh', '1');
+
+  try {
+    const res = await fetch(`/api/drive/folder?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+    const rawBody = await res.text();
+
+    let data: PublicFolderResponse | null = null;
+    if (contentType.includes('application/json') || rawBody.trim().startsWith('{')) {
+      try {
+        data = JSON.parse(rawBody) as PublicFolderResponse;
+      } catch {
+        data = null;
+      }
+    }
+
+    if (res.ok && data && Array.isArray(data.tracks)) {
+      backendProxyAvailable = true;
+      return mapTracksToSongs(data.tracks, existingSongs, cachedIds);
+    }
+
+    // If /api returned a non-JSON 404/error page (e.g. static deployment or Vercel without server.ts),
+    // gracefully fall back to the synced real Google Drive folder catalog.
+    if (!data || res.status === 404) {
+      backendProxyAvailable = false;
+      const fallbackTracks = getFallbackCatalogTracks(folderId);
+      if (fallbackTracks.length > 0) {
+        return mapTracksToSongs(fallbackTracks, existingSongs, cachedIds);
+      }
+    }
+
+    throw new Error(data?.error || 'கூகுள் டிரைவ் கோப்புறையை ஏற்ற முடியவில்லை.');
+  } catch (err) {
+    const fallbackTracks = getFallbackCatalogTracks(folderId);
+    if (fallbackTracks.length > 0) {
+      backendProxyAvailable = false;
+      return mapTracksToSongs(fallbackTracks, existingSongs, cachedIds);
+    }
+    if (err instanceof Error && !err.message.includes('JSON')) {
+      throw err;
+    }
+    throw new Error('கூகுள் டிரைவ் கோப்புறையை ஏற்ற முடியவில்லை.');
+  }
+}
+
+export function getDirectDriveStreamUrl(driveFileId: string): string {
+  return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
+    driveFileId
+  )}&export=download&confirm=t`;
+}
+
 export function getPublicStreamUrl(driveFileId: string): string {
+  if (!backendProxyAvailable) {
+    return getDirectDriveStreamUrl(driveFileId);
+  }
   return `/api/drive/stream/${encodeURIComponent(driveFileId)}`;
 }
 
 const prefetchedIds = new Set<string>();
 
 export function prefetchPublicDriveSong(driveFileId: string): void {
-  if (!driveFileId || prefetchedIds.has(driveFileId)) return;
+  if (!backendProxyAvailable || !driveFileId || prefetchedIds.has(driveFileId)) return;
   prefetchedIds.add(driveFileId);
   fetch(`/api/drive/prefetch/${encodeURIComponent(driveFileId)}`).catch(() => {
     prefetchedIds.delete(driveFileId);
@@ -107,6 +181,10 @@ export async function downloadPublicDriveAudioBlob(
   const contentLengthHeader = res.headers.get('content-length');
   const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : 0;
   const contentType = res.headers.get('content-type') || 'audio/mpeg';
+
+  if (contentType.includes('text/html')) {
+    throw new Error('ஆடியோ கோப்பை பதிவிறக்க முடியவில்லை.');
+  }
 
   if (!res.body || !onProgress) {
     const blob = await res.blob();

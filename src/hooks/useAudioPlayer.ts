@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TA } from '../constants/i18n';
 import { EQ_FREQUENCIES, EQ_PRESETS } from '../constants/themes';
-import { getPublicStreamUrl, prefetchPublicDriveSong } from '../services/driveApi';
+import {
+  getDirectDriveStreamUrl,
+  getPublicStreamUrl,
+  isDriveProxyAvailable,
+  prefetchPublicDriveSong,
+} from '../services/driveApi';
 import { getOfflineAudioBlob } from '../services/offlineDb';
 import { EqPresetId, RepeatMode, Song } from '../types/music';
 
@@ -170,13 +175,17 @@ export function useAudioPlayer({
           objectUrlRef.current = null;
         }
 
+        audio.crossOrigin = 'anonymous';
+        let usedProxy = false;
         if (cachedBlob) {
           const blobUrl = URL.createObjectURL(cachedBlob);
           objectUrlRef.current = blobUrl;
           audio.src = blobUrl;
         } else if (song.source === 'drive' && song.driveFileId) {
-          // 2. Instant public Google Drive stream (head chunk cached on server)
-          audio.src = getPublicStreamUrl(song.driveFileId);
+          // 2. Instant public Google Drive stream (server head-chunk cache, or direct CORS-enabled Drive URL)
+          const streamUrl = getPublicStreamUrl(song.driveFileId);
+          usedProxy = streamUrl.startsWith('/');
+          audio.src = streamUrl;
         } else {
           setIsBuffering(false);
           setIsPlaying(false);
@@ -188,17 +197,33 @@ export function useAudioPlayer({
         audio.volume = isMuted ? 0 : volume;
         ensureAudioGraph();
 
-        await audio.play();
+        try {
+          await audio.play();
+        } catch (playErr: unknown) {
+          if (requestId !== playRequestIdRef.current) return;
+          if (playErr instanceof DOMException && playErr.name === 'AbortError') return;
+          // If same-origin /api/drive/stream failed, retry once directly from Google Drive (CORS ACAO: *)
+          if (song.source === 'drive' && song.driveFileId && usedProxy && !cachedBlob) {
+            audio.crossOrigin = 'anonymous';
+            audio.src = getDirectDriveStreamUrl(song.driveFileId);
+            ensureAudioGraph();
+            await audio.play();
+          } else {
+            throw playErr;
+          }
+        }
         if (requestId !== playRequestIdRef.current) return;
 
         setIsPlaying(true);
         setIsBuffering(false);
 
         // Pre-warm the next song in queue for zero-wait skipping
-        prefetchNextInQueue(
-          activeQueue ?? queueIdsRef.current,
-          activeIdx ?? currentIndexRef.current
-        );
+        if (isDriveProxyAvailable()) {
+          prefetchNextInQueue(
+            activeQueue ?? queueIdsRef.current,
+            activeIdx ?? currentIndexRef.current
+          );
+        }
 
         onSongUpdated({
           ...song,
