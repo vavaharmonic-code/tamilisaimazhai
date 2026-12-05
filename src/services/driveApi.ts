@@ -1,4 +1,5 @@
 import { DEFAULT_DRIVE_FOLDER_ID } from '../constants/themes';
+import devotionalCatalogSnapshot from '../data/devotionalCatalog.json';
 import driveCatalogSnapshot from '../data/driveCatalog.json';
 import { Song } from '../types/music';
 import { formatSongTitle, inferTamilMetadata } from '../utils/tamilMetadata';
@@ -70,14 +71,19 @@ function mapTracksToSongs(
 }
 
 function getFallbackCatalogTracks(folderId: string): PublicDriveTrackDto[] {
-  const snapshot = driveCatalogSnapshot as PublicFolderResponse;
-  if (
-    snapshot &&
-    snapshot.folderId === folderId &&
-    Array.isArray(snapshot.tracks) &&
-    snapshot.tracks.length > 0
-  ) {
-    return snapshot.tracks;
+  const snapshots = [
+    driveCatalogSnapshot as PublicFolderResponse,
+    devotionalCatalogSnapshot as PublicFolderResponse,
+  ];
+  for (const snapshot of snapshots) {
+    if (
+      snapshot &&
+      snapshot.folderId === folderId &&
+      Array.isArray(snapshot.tracks) &&
+      snapshot.tracks.length > 0
+    ) {
+      return snapshot.tracks;
+    }
   }
   return [];
 }

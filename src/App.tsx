@@ -10,7 +10,11 @@ import {
 } from './components/SongTagModal';
 import { ThemePicker } from './components/ThemePicker';
 import { TA } from './constants/i18n';
-import { DEFAULT_DRIVE_FOLDER_ID, THEMES } from './constants/themes';
+import {
+  DEFAULT_DRIVE_FOLDER_ID,
+  DEVOTIONAL_DRIVE_FOLDER_ID,
+  THEMES,
+} from './constants/themes';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
 import {
   downloadPublicDriveAudioBlob,
@@ -44,11 +48,17 @@ export default function App() {
   const theme = THEMES[themeId];
 
   const [songs, setSongs] = useState<Song[]>([]);
+  const [devotionalSongs, setDevotionalSongs] = useState<Song[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<
+    'new' | 'old' | 'classic' | 'devotional' | null
+  >(null);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [offlineBytes, setOfflineBytes] = useState<number>(0);
   const [isOnline, setIsOnline] = useState<boolean>(() => navigator.onLine);
   const [isLoadingDrive, setIsLoadingDrive] = useState<boolean>(true);
+  const [isLoadingDevotional, setIsLoadingDevotional] = useState<boolean>(false);
   const [driveError, setDriveError] = useState<string | null>(null);
+  const [devotionalError, setDevotionalError] = useState<string | null>(null);
   const [downloadingIds, setDownloadingIds] = useState<Record<string, number>>({});
 
   const [editingSong, setEditingSong] = useState<Song | null>(null);
@@ -94,13 +104,14 @@ export default function App() {
     try {
       const { cachedIds, totalBytes } = await getOfflineBlobStats();
       setOfflineBytes(totalBytes);
-      setSongs((prev) =>
+      const syncCached = (prev: Song[]) =>
         prev.map((s) =>
           s.isOfflineCached === cachedIds.has(s.id)
             ? s
             : { ...s, isOfflineCached: cachedIds.has(s.id) }
-        )
-      );
+        );
+      setSongs(syncCached);
+      setDevotionalSongs(syncCached);
     } catch {
       // ignore IndexedDB stat read error
     }
@@ -139,6 +150,57 @@ export default function App() {
       }
     },
     [notify, songs]
+  );
+
+  const loadDevotionalCatalog = useCallback(
+    async (forceRefresh = false) => {
+      setIsLoadingDevotional(true);
+      setDevotionalError(null);
+      try {
+        const [stats, storedSongs] = await Promise.all([
+          getOfflineBlobStats(),
+          getAllSongs().catch(() => [] as Song[]),
+        ]);
+        const baseline = devotionalSongs.length > 0 ? devotionalSongs : storedSongs;
+        const fetched = await fetchPublicDriveSongs(
+          DEVOTIONAL_DRIVE_FOLDER_ID,
+          baseline,
+          stats.cachedIds,
+          forceRefresh
+        );
+
+        await putSongsBatch(fetched);
+        setDevotionalSongs(fetched);
+        setOfflineBytes(stats.totalBytes);
+
+        // Pre-warm first 2 Devotional songs for instant playback
+        for (const s of fetched.slice(0, 2)) {
+          if (!s.isOfflineCached && s.driveFileId) {
+            prefetchPublicDriveSong(s.driveFileId);
+          }
+        }
+
+        if (forceRefresh) {
+          notify(TA.toasts.loadedDrive(fetched.length), 'info');
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : TA.toasts.folderError;
+        setDevotionalError(msg);
+      } finally {
+        setIsLoadingDevotional(false);
+      }
+    },
+    [devotionalSongs, notify]
+  );
+
+  const handleSelectCategory = useCallback(
+    (category: 'new' | 'old' | 'classic' | 'devotional' | null) => {
+      setSelectedCategory(category);
+      if (category === 'devotional' && devotionalSongs.length === 0) {
+        void loadDevotionalCatalog(false);
+      }
+    },
+    [devotionalSongs.length, loadDevotionalCatalog]
   );
 
   // Instant boot: restore cached songs/playlists from IndexedDB AND auto-fetch public Drive folder (no sign-in!)
@@ -200,10 +262,20 @@ export default function App() {
     };
   }, []);
 
-  const songsById = useMemo(() => new Map(songs.map((s) => [s.id, s])), [songs]);
+  const songsById = useMemo(() => {
+    const map = new Map<string, Song>();
+    for (const s of songs) map.set(s.id, s);
+    for (const s of devotionalSongs) map.set(s.id, s);
+    return map;
+  }, [songs, devotionalSongs]);
+
+  const activeListSongs = selectedCategory === 'devotional' ? devotionalSongs : songs;
+  const activeIsLoading = selectedCategory === 'devotional' ? isLoadingDevotional : isLoadingDrive;
+  const activeDriveError = selectedCategory === 'devotional' ? devotionalError : driveError;
 
   const handleSongUpdated = useCallback((updated: Song) => {
     setSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    setDevotionalSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
     void putSong(updated);
   }, []);
 
@@ -272,6 +344,7 @@ export default function App() {
         };
         await putSong(updated);
         setSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+        setDevotionalSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
         await refreshOfflineStats();
         notify(TA.toasts.savedOffline(updated.title), 'info');
       } catch {
@@ -299,6 +372,7 @@ export default function App() {
         const updated = { ...song, isOfflineCached: false };
         await putSong(updated);
         setSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+        setDevotionalSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
         await refreshOfflineStats();
         notify(TA.toasts.clearedOffline(song.title), 'info');
       }
@@ -417,6 +491,7 @@ export default function App() {
       const updated: Song = { ...target, ...patch };
       await putSong(updated);
       setSongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
+      setDevotionalSongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
       notify(TA.toasts.metadataSaved, 'info');
     },
     [notify, songsById]
@@ -471,19 +546,23 @@ export default function App() {
                     regs.forEach((r) => void r.update());
                   });
                 }
-                void loadPublicDriveCatalog(true);
+                if (selectedCategory === 'devotional') {
+                  void loadDevotionalCatalog(true);
+                } else {
+                  void loadPublicDriveCatalog(true);
+                }
               }}
-              disabled={isLoadingDrive}
+              disabled={activeIsLoading}
               className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50"
               style={{
                 backgroundColor: theme.surfaceElevated,
                 borderColor: theme.border,
-                color: isLoadingDrive ? theme.accent : theme.textMuted,
+                color: activeIsLoading ? theme.accent : theme.textMuted,
               }}
               title={TA.songList.refresh}
               aria-label={TA.songList.refresh}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingDrive ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${activeIsLoading ? 'animate-spin' : ''}`} />
             </button>
             <PWAInstallButton theme={theme} />
             <ThemePicker activeTheme={theme} onSelectTheme={setThemeId} />
@@ -496,7 +575,7 @@ export default function App() {
         {/* 1. Compact Green-Gradient Mobile Player — Always Pinned on Screen */}
         <AndroidPhonePlayer
           theme={theme}
-          songs={songs}
+          songs={activeListSongs}
           playlists={playlists}
           currentSong={player.currentSong}
           isPlaying={player.isPlaying}
@@ -516,6 +595,8 @@ export default function App() {
           offlineBytes={offlineBytes}
           isOnline={isOnline}
           downloadingIds={downloadingIds}
+          selectedCategory={selectedCategory}
+          onSelectCategory={handleSelectCategory}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
           onTogglePlayPause={() => void player.togglePlayPause()}
           onNext={player.playNext}
@@ -550,12 +631,12 @@ export default function App() {
         {/* 2. Clean Tamil MP3 Song List — Scrolls Independently Below Pinned Player */}
         <SongListSection
           theme={theme}
-          songs={songs}
+          songs={activeListSongs}
           playlists={playlists}
           currentSongId={player.currentSongId}
           isPlaying={player.isPlaying}
-          isLoadingDrive={isLoadingDrive}
-          driveError={driveError}
+          isLoadingDrive={activeIsLoading}
+          driveError={activeDriveError}
           downloadingIds={downloadingIds}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
           onTogglePlayPause={() => void player.togglePlayPause()}
@@ -565,7 +646,11 @@ export default function App() {
           onAddSongToPlaylist={(plId, sId) => void handleAddSongToPlaylist(plId, sId)}
           onOpenCreatePlaylist={() => setCreatePlaylistOpen(true)}
           onOpenTagModal={(song) => setEditingSong(song)}
-          onRefreshDrive={() => void loadPublicDriveCatalog(true)}
+          onRefreshDrive={() =>
+            selectedCategory === 'devotional'
+              ? void loadDevotionalCatalog(true)
+              : void loadPublicDriveCatalog(true)
+          }
         />
       </main>
 

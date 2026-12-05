@@ -116,6 +116,8 @@ interface AndroidPhonePlayerProps {
   onCacheOffline: (song: Song) => void;
   onOpenCreatePlaylist: () => void;
   onRequestDeletePlaylist: (playlist: Playlist) => void;
+  selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | null;
+  onSelectCategory: (category: 'new' | 'old' | 'classic' | 'devotional' | null) => void;
 }
 
 export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
@@ -159,14 +161,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   onCacheOffline,
   onOpenCreatePlaylist,
   onRequestDeletePlaylist,
+  selectedCategory,
+  onSelectCategory,
 }) => {
   const [phoneTab, setPhoneTab] = useState<PhoneTab>('player');
   const [phoneSearch, setPhoneSearch] = useState('');
   const [browseFilter, setBrowseFilter] = useState<'all' | 'offline' | 'favorites'>('all');
   const [showEq, setShowEq] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<
-    'new' | 'old' | 'classic' | 'devotional' | null
-  >(null);
   const { isInstallable, isInstalled, install } = usePWAInstall();
 
   const [clockLabel, setClockLabel] = useState<string>(getFormattedLiveTime);
@@ -1207,7 +1208,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             <button
               key={cat.id}
               type="button"
-              onClick={() => setSelectedCategory((prev) => (prev === cat.id ? null : cat.id))}
+              onClick={() => onSelectCategory(selectedCategory === cat.id ? null : cat.id)}
               className="group flex flex-col items-center gap-1 cursor-pointer focus-visible:outline-none"
               aria-pressed={active}
             >

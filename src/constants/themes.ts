@@ -5,6 +5,7 @@ export const DEFAULT_DRIVE_FOLDER_IDS = [
   '15irKq7_P9-jACpcvV7U7vm-GcoMCGBTV',
 ] as const;
 export const DEFAULT_DRIVE_FOLDER_ID = DEFAULT_DRIVE_FOLDER_IDS.join(',');
+export const DEVOTIONAL_DRIVE_FOLDER_ID = '1zQMGiFhNmvnd5xHIZtmQCyFHm2Mo_4M5';
 export const DEFAULT_DRIVE_FOLDER_URL =
   'https://drive.google.com/drive/folders/1iqIDiHuplQJillm-OveSo4_KcxFQmuKK?usp=sharing';
 
