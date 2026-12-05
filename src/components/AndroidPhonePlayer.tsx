@@ -171,7 +171,33 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   const [phoneSearch, setPhoneSearch] = useState('');
   const [browseFilter, setBrowseFilter] = useState<'all' | 'offline' | 'favorites'>('all');
   const [showEq, setShowEq] = useState(false);
-  const { isInstallable, isInstalled, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [showInstallHint, setShowInstallHint] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('isaimazhai_install_hint_dismissed') !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+
+  const dismissInstallHint = () => {
+    setShowInstallHint(false);
+    try {
+      sessionStorage.setItem('isaimazhai_install_hint_dismissed', '1');
+    } catch {
+      // ignore storage error
+    }
+  };
+
+  const handleDownloadAppClick = async () => {
+    dismissInstallHint();
+    if (isInstallable) {
+      await install();
+    } else {
+      setShowInstallGuide(true);
+    }
+  };
 
   const [clockLabel, setClockLabel] = useState<string>(getFormattedLiveTime);
   const [networkLabel, setNetworkLabel] = useState<string>(() => readNetworkLabel(isOnline));
@@ -828,34 +854,92 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                             </span>
                           </button>
 
-                          {currentSong && (
-                            <button
-                              type="button"
-                              onClick={() => onCacheOffline(currentSong)}
-                              disabled={activeDownloadPct !== undefined}
-                              className="px-1.5 py-0.5 rounded-md text-[10px] font-medium inline-flex items-center gap-0.5 cursor-pointer"
-                              style={{
-                                backgroundColor: currentSong.isOfflineCached
-                                  ? theme.accent
-                                  : theme.phoneSurface,
-                                color: currentSong.isOfflineCached
-                                  ? theme.accentText
-                                  : theme.phoneText,
-                              }}
-                              title={
-                                currentSong.isOfflineCached
-                                  ? TA.player.offlineSaved
-                                  : TA.player.saveOffline
-                              }
-                            >
-                              {activeDownloadPct !== undefined ? (
-                                <span className="font-mono-num">{activeDownloadPct}%</span>
-                              ) : currentSong.isOfflineCached ? (
-                                <Check className="w-3 h-3" />
-                              ) : (
-                                <Download className="w-3 h-3" />
+                          {(!isInstalled || currentSong) && (
+                            <div className="relative inline-flex">
+                              {!isInstalled && showInstallHint && (
+                                <div
+                                  role="dialog"
+                                  aria-label={TA.pwa.installBtn}
+                                  className="absolute bottom-full right-0 mb-2 w-[174px] sm:w-[200px] rounded-xl px-2.5 py-2 border shadow-2xl z-40"
+                                  style={{
+                                    backgroundColor: theme.surfaceElevated,
+                                    borderColor: theme.accent,
+                                    color: theme.textPrimary,
+                                  }}
+                                >
+                                  <div className="flex items-start gap-1.5">
+                                    <p className="text-[10px] sm:text-[11px] font-medium leading-snug flex-1">
+                                      {TA.pwa.downloadAppHint}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        dismissInstallHint();
+                                      }}
+                                      className="p-0.5 rounded-md shrink-0 cursor-pointer opacity-75 hover:opacity-100"
+                                      style={{ color: theme.textMuted }}
+                                      aria-label={TA.pwa.close}
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute -bottom-[5px] right-2.5 w-2.5 h-2.5 rotate-45 border-r border-b"
+                                    style={{
+                                      backgroundColor: theme.surfaceElevated,
+                                      borderColor: theme.accent,
+                                    }}
+                                  />
+                                </div>
                               )}
-                            </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!isInstalled) {
+                                    void handleDownloadAppClick();
+                                  } else if (currentSong) {
+                                    onCacheOffline(currentSong);
+                                  }
+                                }}
+                                disabled={isInstalled && activeDownloadPct !== undefined}
+                                className="px-1.5 py-0.5 rounded-md text-[10px] font-medium inline-flex items-center gap-0.5 cursor-pointer"
+                                style={{
+                                  backgroundColor:
+                                    isInstalled && currentSong?.isOfflineCached
+                                      ? theme.accent
+                                      : theme.phoneSurface,
+                                  color:
+                                    isInstalled && currentSong?.isOfflineCached
+                                      ? theme.accentText
+                                      : theme.phoneText,
+                                }}
+                                title={
+                                  !isInstalled
+                                    ? TA.pwa.downloadAppHint
+                                    : currentSong?.isOfflineCached
+                                    ? TA.player.offlineSaved
+                                    : TA.player.saveOffline
+                                }
+                                aria-label={
+                                  !isInstalled
+                                    ? TA.pwa.downloadAppHint
+                                    : currentSong?.isOfflineCached
+                                    ? TA.player.offlineSaved
+                                    : TA.player.saveOffline
+                                }
+                              >
+                                {isInstalled && activeDownloadPct !== undefined ? (
+                                  <span className="font-mono-num">{activeDownloadPct}%</span>
+                                ) : isInstalled && currentSong?.isOfflineCached ? (
+                                  <Check className="w-3 h-3" />
+                                ) : (
+                                  <Download className="w-3 h-3" />
+                                )}
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -1311,6 +1395,40 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
           })}
         </div>
       </div>
+      {showInstallGuide && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          onClick={() => setShowInstallGuide(false)}
+        >
+          <div
+            className="w-full max-w-xs rounded-2xl p-5 border shadow-2xl"
+            style={{
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              color: theme.textPrimary,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-display text-base font-bold">{TA.pwa.iosTitle}</h3>
+            <p className="mt-2.5 text-xs leading-relaxed" style={{ color: theme.textMuted }}>
+              {isIOS ? TA.pwa.iosStep1 : TA.pwa.browserInstallStep1}
+              <br />
+              {isIOS ? TA.pwa.iosStep2 : TA.pwa.browserInstallStep2}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowInstallGuide(false)}
+              className="mt-4 w-full py-2 rounded-xl text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: theme.accent,
+                color: theme.accentText,
+              }}
+            >
+              {TA.pwa.close}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

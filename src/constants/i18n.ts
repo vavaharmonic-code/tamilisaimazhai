@@ -103,11 +103,14 @@ export const TA = {
   },
   pwa: {
     installBtn: 'நிறுவு',
+    downloadAppHint: 'இந்த செயலியை உங்கள் சாதனத்தில் பதிவிறக்க இந்த பொத்தானை அழுத்தவும்',
     fullscreenEnter: 'முழுத்திரை',
     fullscreenExit: 'வெளியேறு',
     iosTitle: 'முகப்புத் திரையில் சேர்',
     iosStep1: '1. கீழே உள்ள Share (பகிர்) பொத்தானை அழுத்தவும்.',
     iosStep2: '2. "Add to Home Screen" என்பதைத் தேர்ந்தெடுக்கவும்.',
+    browserInstallStep1: '1. உலாவியின் மெனு (⋮) அல்லது பகிர் பொத்தானை அழுத்தவும்.',
+    browserInstallStep2: '2. "Install app" அல்லது "Add to Home Screen" என்பதைத் தேர்ந்தெடுக்கவும்.',
     close: 'மூடு',
   },
   toasts: {
