@@ -1,6 +1,8 @@
 import { DEFAULT_DRIVE_FOLDER_ID } from '../constants/themes';
+import christianCatalogSnapshot from '../data/christianCatalog.json';
 import devotionalCatalogSnapshot from '../data/devotionalCatalog.json';
 import driveCatalogSnapshot from '../data/driveCatalog.json';
+import islamicCatalogSnapshot from '../data/islamicCatalog.json';
 import { Song } from '../types/music';
 import { formatSongTitle, inferTamilMetadata } from '../utils/tamilMetadata';
 
@@ -74,6 +76,8 @@ function getFallbackCatalogTracks(folderId: string): PublicDriveTrackDto[] {
   const snapshots = [
     driveCatalogSnapshot as PublicFolderResponse,
     devotionalCatalogSnapshot as PublicFolderResponse,
+    islamicCatalogSnapshot as PublicFolderResponse,
+    christianCatalogSnapshot as PublicFolderResponse,
   ];
   for (const snapshot of snapshots) {
     if (

@@ -5,7 +5,10 @@ export const DEFAULT_DRIVE_FOLDER_IDS = [
   '15irKq7_P9-jACpcvV7U7vm-GcoMCGBTV',
 ] as const;
 export const DEFAULT_DRIVE_FOLDER_ID = DEFAULT_DRIVE_FOLDER_IDS.join(',');
-export const DEVOTIONAL_DRIVE_FOLDER_ID = '1zQMGiFhNmvnd5xHIZtmQCyFHm2Mo_4M5';
+export const DEVOTIONAL_HINDU_FOLDER_ID = '1zQMGiFhNmvnd5xHIZtmQCyFHm2Mo_4M5';
+export const DEVOTIONAL_ISLAMIC_FOLDER_ID = '1cv9s_02L03YdTSir403ouIbAlXAHiN5I';
+export const DEVOTIONAL_CHRISTIAN_FOLDER_ID = '1zObE-mw8Kwcj4fc4iGV_vluHE3hgDAyB';
+export const DEVOTIONAL_DRIVE_FOLDER_ID = DEVOTIONAL_HINDU_FOLDER_ID;
 export const DEFAULT_DRIVE_FOLDER_URL =
   'https://drive.google.com/drive/folders/1iqIDiHuplQJillm-OveSo4_KcxFQmuKK?usp=sharing';
 

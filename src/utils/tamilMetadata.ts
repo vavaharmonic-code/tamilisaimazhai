@@ -55,18 +55,57 @@ function toTitleCaseIfAllCaps(text: string): string {
   return text;
 }
 
+const KNOWN_THIRD_PARTY_SITES =
+  'masstamilan|starmusiq|sensongs|isaimini|isaiminiya|isaidub|tamilwire|tamiltunes|tamilmp3|tamilanda|tamilrockers|kuttyweb|kuttywap|pagalworld|pagalfree|mp3juices|mp3quack|mp3paw|musicmobi|loudtronix|songspk|songs\\.pk|downloadming|djpunjab|mr-?jatt|raagjatt|naasongs|atozmp3|webmusic|mymp3song|songslover|y2mate|savefrom|tubidy|waptrick|fakaza|trendybeatz|highqualitymp3|musiqclub|tamildada|tamilplay|tamilbeat|tamilkey|chennaimp3|southmp3|raaga|gaana|saavn|jiosaavn|wynk|hungama';
+
+const TLD_LIST =
+  'com|in|info|net|org|me|co|io|fm|mobi|to|tv|cc|ws|xyz|site|online|club|pro|live|biz|app|dev|tk|ml|ga|cf|gq|pw|pk|uk|us|au|ca|de|fr|ru|eu|asia|world|top|icu|vip|buzz|fun|store|blog|tech|space|link|click|download|songs|music|audio';
+
+const BRACKETED_DOMAIN_CORE = `(?:https?:\\/\\/)?(?:www\\.)?[a-z0-9][a-z0-9-]{1,}(?:\\.[a-z0-9-]{2,})*\\.(?:${TLD_LIST})(?:\\.[a-z]{2,3})?(?![a-z0-9])`;
+
+// For unbracketed standalone domains, disallow hyphens in the host unless explicitly prefixed with www./http(s)://
+// so hyphen-separated song titles like "Allah-Un-Aanai-SomeSite.com" only strip "-SomeSite.com".
+const STANDALONE_DOMAIN_CORE = `(?:(?:https?:\\/\\/|www\\.)[a-z0-9][a-z0-9-]{1,}(?:\\.[a-z0-9-]{2,})*|(?<![a-z0-9])[a-z0-9]{2,}(?:\\.[a-z0-9]{2,})*)\\.(?:${TLD_LIST})(?:\\.[a-z]{2,3})?(?![a-z0-9])`;
+
+const BRACKETED_THIRD_PARTY_REGEX = new RegExp(
+  `[-–—_|\\s]*[\\(\\[\\{][^\\)\\]\\}]*(?:${BRACKETED_DOMAIN_CORE}|\\b(?:${KNOWN_THIRD_PARTY_SITES})\\b|www\\.|https?:\\/\\/|free\\s*download|songs?\\s*download|mp3\\s*download)[^\\)\\]\\}]*[\\)\\]\\}]`,
+  'gi'
+);
+
+const STANDALONE_SITE_REGEX = new RegExp(
+  `[-–—_|@\\s]*\\b(?:${KNOWN_THIRD_PARTY_SITES})(?:\\.[a-z]{2,6})?\\b`,
+  'gi'
+);
+
+const STANDALONE_DOMAIN_REGEX = new RegExp(
+  `[-–—_|@\\s]*${STANDALONE_DOMAIN_CORE}`,
+  'gi'
+);
+
+const DOWNLOAD_SPAM_REGEX =
+  /[-–—_|\s]*\b(?:tamil\s+movie\s+mp3\s+songs?\s+download|movie\s+mp3\s+songs?\s+download|mp3\s+songs?\s+download|songs?\s+download|free\s+mp3\s+download|free\s+download|download\s+mp3)\b/gi;
+
+function stripThirdPartyWatermarks(text: string): string {
+  return text
+    .replace(BRACKETED_THIRD_PARTY_REGEX, '')
+    .replace(STANDALONE_SITE_REGEX, '')
+    .replace(STANDALONE_DOMAIN_REGEX, '')
+    .replace(DOWNLOAD_SPAM_REGEX, '')
+    .replace(/[\(\[\{]?\b(?:320|256|192|128|96|64)\s*kbps\b[\)\]\}]?/gi, '')
+    // Remove any leftover empty brackets/parentheses after stripping
+    .replace(/[\(\[\{]\s*[-–—_|•,.\s]*[\)\]\}]/g, '');
+}
+
 export function formatSongTitle(rawTitle: string): string {
-  const cleaned = rawTitle
-    .replace(/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i, '')
-    .replace(
-      /[-–—_\s]*\[?(masstamilan|starmusiq|sensongs|isaimini|tamilwire|tamiltunes|kuttyweb|pagalworld|mp3juices)(\.[a-z]+)?[^\]]*\]?/gi,
-      ''
-    )
+  const cleaned = stripThirdPartyWatermarks(
+    rawTitle.replace(/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i, '')
+  )
     .replace(/\s*[-–—_]+\s*ARR\b/gi, '')
     .replace(/\s*[\(\[]\s*ARR\s*[\)\]]/gi, '')
     .replace(/\bARR\s*[-–—_]+\s*/gi, '')
     .replace(/\s+ARR$/i, '')
-    .replace(/[-–—_\s]+$/g, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/^[-–—_|•\s]+|[-–—_|•\s]+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 
@@ -75,20 +114,17 @@ export function formatSongTitle(rawTitle: string): string {
 
 export function cleanFileTitle(fileName: string): string {
   let name = fileName.replace(/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i, '');
-  name = name
-    .replace(
-      /[-–—_\s]*\[?(masstamilan|starmusiq|sensongs|isaimini|tamilwire|tamiltunes|kuttyweb|pagalworld|mp3juices)(\.[a-z]+)?[^\]]*\]?/gi,
-      ''
-    )
+  name = stripThirdPartyWatermarks(name)
     .replace(/\s*[-–—_]+\s*ARR\b/gi, '')
     .replace(/\s*[\(\[]\s*ARR\s*[\)\]]/gi, '')
     .replace(/\bARR\s*[-–—_]+\s*/gi, '')
     .replace(/\s+ARR$/i, '')
     .replace(/\(?\b(320\s*kbps|128\s*kbps|192\s*kbps|256\s*kbps|hq|hd|vbr|mp3|full\s*song|official\s*audio|lyric\s*video)\b\)?/gi, '')
+    .replace(/[\(\[\{]\s*[-–—_|•,.\s]*[\)\]\}]/g, '')
     .replace(/^\d{1,3}[._]\s*/, '')
     .replace(/[_]+/g, ' ')
     .replace(/(?<=\S)-(?=\S)/g, ' ')
-    .replace(/\s*[-–—]+\s*$/g, '')
+    .replace(/^[-–—_|•\s]+|[-–—_|•\s]+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 

@@ -12,7 +12,9 @@ import { ThemePicker } from './components/ThemePicker';
 import { TA } from './constants/i18n';
 import {
   DEFAULT_DRIVE_FOLDER_ID,
-  DEVOTIONAL_DRIVE_FOLDER_ID,
+  DEVOTIONAL_CHRISTIAN_FOLDER_ID,
+  DEVOTIONAL_HINDU_FOLDER_ID,
+  DEVOTIONAL_ISLAMIC_FOLDER_ID,
   THEMES,
 } from './constants/themes';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
@@ -39,6 +41,48 @@ import { formatSongTitle, inferTamilMetadata } from './utils/tamilMetadata';
 
 const PLAYBACK_RATES = [1, 1.25, 1.5, 0.75] as const;
 const SLEEP_TIMERS = [0, 15, 30, 60] as const;
+const LAST_CATEGORY_KEY = 'isaimazhai_last_category';
+const LAST_DEVOTIONAL_SUB_KEY = 'isaimazhai_last_devotional_sub';
+const LAST_SONG_KEY = 'isaimazhai_last_song_id';
+
+type SongCategoryId = 'new' | 'old' | 'classic' | 'devotional' | 'developer';
+type DevotionalSubId = 'hindu' | 'islamic' | 'christian';
+
+const DEVOTIONAL_FOLDER_MAP: Record<DevotionalSubId, string> = {
+  hindu: DEVOTIONAL_HINDU_FOLDER_ID,
+  islamic: DEVOTIONAL_ISLAMIC_FOLDER_ID,
+  christian: DEVOTIONAL_CHRISTIAN_FOLDER_ID,
+};
+
+function readSavedCategory(): SongCategoryId | null {
+  try {
+    const saved = localStorage.getItem(LAST_CATEGORY_KEY);
+    if (
+      saved === 'new' ||
+      saved === 'old' ||
+      saved === 'classic' ||
+      saved === 'devotional' ||
+      saved === 'developer'
+    ) {
+      return saved;
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return null;
+}
+
+function readSavedDevotionalSub(): DevotionalSubId | null {
+  try {
+    const saved = localStorage.getItem(LAST_DEVOTIONAL_SUB_KEY);
+    if (saved === 'hindu' || saved === 'islamic' || saved === 'christian') {
+      return saved;
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return null;
+}
 
 export default function App() {
   const [themeId, setThemeId] = useState<ThemeId>(() => {
@@ -48,10 +92,14 @@ export default function App() {
   const theme = THEMES[themeId];
 
   const [songs, setSongs] = useState<Song[]>([]);
-  const [devotionalSongs, setDevotionalSongs] = useState<Song[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<
-    'new' | 'old' | 'classic' | 'devotional' | null
-  >(null);
+  const [devotionalCatalogs, setDevotionalCatalogs] = useState<Record<DevotionalSubId, Song[]>>({
+    hindu: [],
+    islamic: [],
+    christian: [],
+  });
+  const [selectedCategory, setSelectedCategory] = useState<SongCategoryId | null>(readSavedCategory);
+  const [devotionalSub, setDevotionalSub] = useState<DevotionalSubId | null>(readSavedDevotionalSub);
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState<boolean>(false);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [offlineBytes, setOfflineBytes] = useState<number>(0);
   const [isOnline, setIsOnline] = useState<boolean>(() => navigator.onLine);
@@ -60,6 +108,7 @@ export default function App() {
   const [driveError, setDriveError] = useState<string | null>(null);
   const [devotionalError, setDevotionalError] = useState<string | null>(null);
   const [downloadingIds, setDownloadingIds] = useState<Record<string, number>>({});
+  const restoredLastSongRef = useRef<boolean>(false);
 
   const [editingSong, setEditingSong] = useState<Song | null>(null);
   const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
@@ -100,22 +149,30 @@ export default function App() {
     };
   }, []);
 
+  const updateAllCatalogLists = useCallback((updater: (list: Song[]) => Song[]) => {
+    setSongs(updater);
+    setDevotionalCatalogs((prev) => ({
+      hindu: updater(prev.hindu),
+      islamic: updater(prev.islamic),
+      christian: updater(prev.christian),
+    }));
+  }, []);
+
   const refreshOfflineStats = useCallback(async () => {
     try {
       const { cachedIds, totalBytes } = await getOfflineBlobStats();
       setOfflineBytes(totalBytes);
-      const syncCached = (prev: Song[]) =>
+      updateAllCatalogLists((prev) =>
         prev.map((s) =>
           s.isOfflineCached === cachedIds.has(s.id)
             ? s
             : { ...s, isOfflineCached: cachedIds.has(s.id) }
-        );
-      setSongs(syncCached);
-      setDevotionalSongs(syncCached);
+        )
+      );
     } catch {
       // ignore IndexedDB stat read error
     }
-  }, []);
+  }, [updateAllCatalogLists]);
 
   const loadPublicDriveCatalog = useCallback(
     async (forceRefresh = false, initialLocalSongs?: Song[]) => {
@@ -152,8 +209,8 @@ export default function App() {
     [notify, songs]
   );
 
-  const loadDevotionalCatalog = useCallback(
-    async (forceRefresh = false) => {
+  const loadDevotionalSubCatalog = useCallback(
+    async (sub: DevotionalSubId, forceRefresh = false) => {
       setIsLoadingDevotional(true);
       setDevotionalError(null);
       try {
@@ -161,19 +218,20 @@ export default function App() {
           getOfflineBlobStats(),
           getAllSongs().catch(() => [] as Song[]),
         ]);
-        const baseline = devotionalSongs.length > 0 ? devotionalSongs : storedSongs;
+        const currentList = devotionalCatalogs[sub];
+        const baseline = currentList.length > 0 ? currentList : storedSongs;
         const fetched = await fetchPublicDriveSongs(
-          DEVOTIONAL_DRIVE_FOLDER_ID,
+          DEVOTIONAL_FOLDER_MAP[sub],
           baseline,
           stats.cachedIds,
           forceRefresh
         );
 
         await putSongsBatch(fetched);
-        setDevotionalSongs(fetched);
+        setDevotionalCatalogs((prev) => ({ ...prev, [sub]: fetched }));
         setOfflineBytes(stats.totalBytes);
 
-        // Pre-warm first 2 Devotional songs for instant playback
+        // Pre-warm first 2 songs for instant playback
         for (const s of fetched.slice(0, 2)) {
           if (!s.isOfflineCached && s.driveFileId) {
             prefetchPublicDriveSong(s.driveFileId);
@@ -190,19 +248,51 @@ export default function App() {
         setIsLoadingDevotional(false);
       }
     },
-    [devotionalSongs, notify]
+    [devotionalCatalogs, notify]
+  );
+
+  const handleSelectDevotionalSub = useCallback(
+    (sub: DevotionalSubId) => {
+      setDevotionalSub(sub);
+      setShowFavoritesOnly(false);
+      try {
+        localStorage.setItem(LAST_DEVOTIONAL_SUB_KEY, sub);
+      } catch {
+        // ignore storage write error
+      }
+      if (devotionalCatalogs[sub].length === 0) {
+        void loadDevotionalSubCatalog(sub, false);
+      }
+    },
+    [devotionalCatalogs, loadDevotionalSubCatalog]
   );
 
   const handleSelectCategory = useCallback(
-    (category: 'new' | 'old' | 'classic' | 'devotional' | null) => {
+    (category: SongCategoryId | null) => {
       setSelectedCategory(category);
-      if (category === 'devotional' && devotionalSongs.length === 0) {
-        void loadDevotionalCatalog(false);
+      setShowFavoritesOnly(false);
+      try {
+        if (category) {
+          localStorage.setItem(LAST_CATEGORY_KEY, category);
+        } else {
+          localStorage.removeItem(LAST_CATEGORY_KEY);
+        }
+      } catch {
+        // ignore storage write error
+      }
+      if (category === 'devotional') {
+        // Ask Hindu / Islamic / Christian inside the list when Devotional circle is tapped
+        setDevotionalSub(null);
+        try {
+          localStorage.removeItem(LAST_DEVOTIONAL_SUB_KEY);
+        } catch {
+          // ignore
+        }
       } else if (category === 'old' && songs.length === 0) {
         void loadPublicDriveCatalog(false);
       }
     },
-    [devotionalSongs.length, loadDevotionalCatalog, loadPublicDriveCatalog, songs.length]
+    [loadPublicDriveCatalog, songs.length]
   );
 
   // Instant boot: restore cached songs/playlists from IndexedDB AND pre-fetch Old + Devotional Drive catalogs silently
@@ -231,23 +321,31 @@ export default function App() {
       if (!active) return;
       try {
         const stats = await getOfflineBlobStats();
-        const [driveSongs, devSongs] = await Promise.all([
+        const [driveSongs, hinduSongs, islamicSongs, christianSongs] = await Promise.all([
           fetchPublicDriveSongs(DEFAULT_DRIVE_FOLDER_ID, restoredSongs, stats.cachedIds, false),
-          fetchPublicDriveSongs(DEVOTIONAL_DRIVE_FOLDER_ID, restoredSongs, stats.cachedIds, false).catch(
+          fetchPublicDriveSongs(DEVOTIONAL_HINDU_FOLDER_ID, restoredSongs, stats.cachedIds, false).catch(
+            () => [] as Song[]
+          ),
+          fetchPublicDriveSongs(DEVOTIONAL_ISLAMIC_FOLDER_ID, restoredSongs, stats.cachedIds, false).catch(
+            () => [] as Song[]
+          ),
+          fetchPublicDriveSongs(DEVOTIONAL_CHRISTIAN_FOLDER_ID, restoredSongs, stats.cachedIds, false).catch(
             () => [] as Song[]
           ),
         ]);
         if (!active) return;
         const localOnly = restoredSongs.filter((s) => s.source === 'local');
         const combinedOld = [...localOnly, ...driveSongs];
-        await putSongsBatch([...driveSongs, ...devSongs]);
+        await putSongsBatch([...driveSongs, ...hinduSongs, ...islamicSongs, ...christianSongs]);
         setSongs(combinedOld);
-        if (devSongs.length > 0) {
-          setDevotionalSongs(devSongs);
-        }
+        setDevotionalCatalogs({
+          hindu: hinduSongs,
+          islamic: islamicSongs,
+          christian: christianSongs,
+        });
         setOfflineBytes(stats.totalBytes);
-        // Pre-warm first 2 Old songs & 1 Devotional song so tapping Play starts instantaneously
-        for (const s of [...driveSongs.slice(0, 2), ...devSongs.slice(0, 1)]) {
+        // Pre-warm first songs so tapping Play starts instantaneously
+        for (const s of [...driveSongs.slice(0, 2), ...hinduSongs.slice(0, 1)]) {
           if (!s.isOfflineCached && s.driveFileId) {
             prefetchPublicDriveSong(s.driveFileId);
           }
@@ -269,40 +367,95 @@ export default function App() {
   const songsById = useMemo(() => {
     const map = new Map<string, Song>();
     for (const s of songs) map.set(s.id, s);
-    for (const s of devotionalSongs) map.set(s.id, s);
+    for (const s of devotionalCatalogs.hindu) map.set(s.id, s);
+    for (const s of devotionalCatalogs.islamic) map.set(s.id, s);
+    for (const s of devotionalCatalogs.christian) map.set(s.id, s);
     return map;
-  }, [songs, devotionalSongs]);
+  }, [songs, devotionalCatalogs]);
+
+  const favoriteSongs = useMemo(
+    () => Array.from(songsById.values()).filter((s) => s.favorite),
+    [songsById]
+  );
 
   const activeListSongs = useMemo(() => {
+    if (showFavoritesOnly) return favoriteSongs;
     if (selectedCategory === 'old') return songs;
-    if (selectedCategory === 'devotional') return devotionalSongs;
+    if (selectedCategory === 'devotional') {
+      return devotionalSub ? devotionalCatalogs[devotionalSub] : [];
+    }
     return [];
-  }, [selectedCategory, songs, devotionalSongs]);
+  }, [showFavoritesOnly, favoriteSongs, selectedCategory, songs, devotionalSub, devotionalCatalogs]);
 
-  const activeIsLoading =
-    selectedCategory === 'devotional'
+  const activeIsLoading = showFavoritesOnly
+    ? false
+    : selectedCategory === 'devotional'
+    ? devotionalSub
       ? isLoadingDevotional
-      : selectedCategory === 'old'
-      ? isLoadingDrive
-      : false;
-  const activeDriveError =
-    selectedCategory === 'devotional'
+      : false
+    : selectedCategory === 'old'
+    ? isLoadingDrive
+    : false;
+  const activeDriveError = showFavoritesOnly
+    ? null
+    : selectedCategory === 'devotional'
+    ? devotionalSub
       ? devotionalError
-      : selectedCategory === 'old'
-      ? driveError
-      : null;
+      : null
+    : selectedCategory === 'old'
+    ? driveError
+    : null;
 
-  const handleSongUpdated = useCallback((updated: Song) => {
-    setSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-    setDevotionalSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-    void putSong(updated);
-  }, []);
+  const handleSongUpdated = useCallback(
+    (updated: Song) => {
+      updateAllCatalogLists((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      void putSong(updated);
+    },
+    [updateAllCatalogLists]
+  );
 
   const player = useAudioPlayer({
     songsById,
     onSongUpdated: handleSongUpdated,
     onNotify: notify,
   });
+
+  // Remember the last played song whenever it changes
+  useEffect(() => {
+    if (!player.currentSongId) return;
+    try {
+      localStorage.setItem(LAST_SONG_KEY, player.currentSongId);
+    } catch {
+      // ignore storage write error
+    }
+  }, [player.currentSongId]);
+
+  // Restore last played song onto the player screen on app reopen (ready to play in one tap)
+  useEffect(() => {
+    if (restoredLastSongRef.current || player.currentSongId || songsById.size === 0) return;
+    try {
+      const savedSongId = localStorage.getItem(LAST_SONG_KEY);
+      if (savedSongId && songsById.has(savedSongId)) {
+        restoredLastSongRef.current = true;
+        const queueSource =
+          activeListSongs.length > 0 && activeListSongs.some((s) => s.id === savedSongId)
+            ? activeListSongs
+            : devotionalCatalogs.hindu.some((s) => s.id === savedSongId)
+            ? devotionalCatalogs.hindu
+            : devotionalCatalogs.islamic.some((s) => s.id === savedSongId)
+            ? devotionalCatalogs.islamic
+            : devotionalCatalogs.christian.some((s) => s.id === savedSongId)
+            ? devotionalCatalogs.christian
+            : songs;
+        player.restoreSong(
+          savedSongId,
+          queueSource.map((s) => s.id)
+        );
+      }
+    } catch {
+      // ignore storage read error
+    }
+  }, [activeListSongs, devotionalCatalogs, player, songs, songsById]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -335,7 +488,7 @@ export default function App() {
   const handleCacheOffline = useCallback(
     async (song: Song) => {
       if (song.isOfflineCached) {
-        notify(TA.toasts.alreadyOffline(song.title), 'info');
+        notify(TA.toasts.alreadyOffline(formatSongTitle(song.title)), 'info');
         return;
       }
       if (!song.driveFileId) return;
@@ -362,10 +515,9 @@ export default function App() {
               : song.coverArt,
         };
         await putSong(updated);
-        setSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-        setDevotionalSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+        updateAllCatalogLists((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
         await refreshOfflineStats();
-        notify(TA.toasts.savedOffline(updated.title), 'info');
+        notify(TA.toasts.savedOffline(formatSongTitle(updated.title)), 'info');
       } catch {
         notify(TA.toasts.streamError, 'error');
       } finally {
@@ -376,7 +528,7 @@ export default function App() {
         });
       }
     },
-    [notify, refreshOfflineStats]
+    [notify, refreshOfflineStats, updateAllCatalogLists]
   );
 
   const handleRemoveOfflineCache = useCallback(
@@ -385,18 +537,17 @@ export default function App() {
         await deleteSongRecord(song.id);
         setSongs((prev) => prev.filter((s) => s.id !== song.id));
         await refreshOfflineStats();
-        notify(TA.toasts.clearedOffline(song.title), 'info');
+        notify(TA.toasts.clearedOffline(formatSongTitle(song.title)), 'info');
       } else {
         await deleteOfflineAudioBlob(song.id);
         const updated = { ...song, isOfflineCached: false };
         await putSong(updated);
-        setSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-        setDevotionalSongs((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+        updateAllCatalogLists((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
         await refreshOfflineStats();
-        notify(TA.toasts.clearedOffline(song.title), 'info');
+        notify(TA.toasts.clearedOffline(formatSongTitle(song.title)), 'info');
       }
     },
-    [notify, refreshOfflineStats]
+    [notify, refreshOfflineStats, updateAllCatalogLists]
   );
 
   const handleLocalFilesImport = useCallback(
@@ -421,7 +572,7 @@ export default function App() {
           durationSec: 0,
           folderPath: 'உள்ளூர் ஆஃப்லைன்',
           addedAt: Date.now(),
-          title: id3.title || inferred.title,
+          title: formatSongTitle(id3.title || inferred.title),
           movie: id3.album || inferred.movie,
           composer: id3.composer || inferred.composer,
           singers: id3.artist || '',
@@ -509,11 +660,10 @@ export default function App() {
       if (!target) return;
       const updated: Song = { ...target, ...patch };
       await putSong(updated);
-      setSongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
-      setDevotionalSongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
+      updateAllCatalogLists((prev) => prev.map((s) => (s.id === songId ? updated : s)));
       notify(TA.toasts.metadataSaved, 'info');
     },
-    [notify, songsById]
+    [notify, songsById, updateAllCatalogLists]
   );
 
   return (
@@ -565,8 +715,8 @@ export default function App() {
                     regs.forEach((r) => void r.update());
                   });
                 }
-                if (selectedCategory === 'devotional') {
-                  void loadDevotionalCatalog(true);
+                if (selectedCategory === 'devotional' && devotionalSub) {
+                  void loadDevotionalSubCatalog(devotionalSub, true);
                 } else {
                   void loadPublicDriveCatalog(true);
                 }
@@ -657,7 +807,15 @@ export default function App() {
           isLoadingDrive={activeIsLoading}
           driveError={activeDriveError}
           downloadingIds={downloadingIds}
-          emptyMessage={TA.songList.noCategorySelected}
+          emptyMessage={
+            showFavoritesOnly ? TA.songList.noFavoritesYet : TA.songList.noCategorySelected
+          }
+          showFavoritesOnly={showFavoritesOnly}
+          favoritesCount={favoriteSongs.length}
+          onToggleFavoritesFilter={() => setShowFavoritesOnly((prev) => !prev)}
+          showDevotionalSubMenu={selectedCategory === 'devotional'}
+          devotionalSub={devotionalSub}
+          onSelectDevotionalSub={handleSelectDevotionalSub}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
           onTogglePlayPause={() => void player.togglePlayPause()}
           onToggleFavorite={handleToggleFavorite}
@@ -667,8 +825,8 @@ export default function App() {
           onOpenCreatePlaylist={() => setCreatePlaylistOpen(true)}
           onOpenTagModal={(song) => setEditingSong(song)}
           onRefreshDrive={() =>
-            selectedCategory === 'devotional'
-              ? void loadDevotionalCatalog(true)
+            selectedCategory === 'devotional' && devotionalSub
+              ? void loadDevotionalSubCatalog(devotionalSub, true)
               : void loadPublicDriveCatalog(true)
           }
         />

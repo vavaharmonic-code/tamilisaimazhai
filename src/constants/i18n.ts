@@ -45,7 +45,7 @@ export const TA = {
   songList: {
     heading: 'தமிழ் MP3 பாடல் பட்டியல்',
     countUnit: 'பாடல்',
-    loadingFromDrive: 'கூகுள் டிரைவிலிருந்து பாடல்களை ஏற்றுகிறது...',
+    loadingFromDrive: 'ஏற்றுகிறது...',
     playAll: 'அனைத்தையும் இசை',
     refresh: 'புதுப்பி',
     addLocalMp3: 'MP3 சேர்',
@@ -55,6 +55,11 @@ export const TA = {
       `${start}–${end} / ${total} பாடல்கள்`,
     emptyDrive: 'பாடல்கள் இன்னும் ஏற்றப்படவில்லை. புதுப்பி பொத்தானை அழுத்தவும்.',
     noCategorySelected: 'பாடல் எதுவும் தேர்வு செய்யவில்லை',
+    noFavoritesYet: 'பிடித்த பாடல்கள் இன்னும் சேர்க்கப்படவில்லை',
+    devotionalPrompt: 'பக்தி வகையைத் தேர்ந்தெடுக்கவும்',
+    devotionalHindu: 'இந்து',
+    devotionalIslamic: 'இஸ்லாமியம்',
+    devotionalChristian: 'கிறிஸ்தவம்',
     offlineReady: 'ஆஃப்லைன்',
     retry: 'மீண்டும் முயற்சி',
   },
@@ -118,6 +123,6 @@ export const TA = {
     sleepSet: (m: number) => `தூக்க நேரம்காட்டி ${m} நிமிடங்களுக்கு அமைக்கப்பட்டது.`,
     sleepDone: 'தூக்க நேரம்காட்டி முடிந்தது — இசை நிறுத்தப்பட்டது.',
     streamError: 'பாடலை இயக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
-    folderError: 'கூகுள் டிரைவ் கோப்புறையை ஏற்ற முடியவில்லை.',
+    folderError: 'பாடல்களை ஏற்ற முடியவில்லை.',
   },
 } as const;

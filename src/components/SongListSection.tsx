@@ -35,6 +35,12 @@ interface SongListSectionProps {
   onOpenTagModal: (song: Song) => void;
   onRefreshDrive: () => void;
   emptyMessage?: string;
+  showFavoritesOnly: boolean;
+  favoritesCount: number;
+  onToggleFavoritesFilter: () => void;
+  showDevotionalSubMenu: boolean;
+  devotionalSub: 'hindu' | 'islamic' | 'christian' | null;
+  onSelectDevotionalSub: (sub: 'hindu' | 'islamic' | 'christian') => void;
 }
 
 export const SongListSection: React.FC<SongListSectionProps> = ({
@@ -56,6 +62,12 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
   onOpenTagModal,
   onRefreshDrive,
   emptyMessage,
+  showFavoritesOnly,
+  favoritesCount,
+  onToggleFavoritesFilter,
+  showDevotionalSubMenu,
+  devotionalSub,
+  onSelectDevotionalSub,
 }) => {
   const [menuSongId, setMenuSongId] = useState<string | null>(null);
 
@@ -70,9 +82,9 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
         borderColor: theme.border,
       }}
     >
-      {/* Minimal Header — Live Total Song Count Left-Aligned */}
+      {/* Minimal Header — Live Total Song Count Left + Quick Favorites Filter Right */}
       <div
-        className="px-3.5 sm:px-4 py-2.5 border-b shrink-0 flex items-center justify-start"
+        className="px-3.5 sm:px-4 py-2 border-b shrink-0 flex items-center justify-between gap-2"
         style={{ borderColor: theme.border }}
       >
         <h2
@@ -82,16 +94,107 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
         >
           {songs.length} {TA.songList.countUnit}
         </h2>
+
+        <button
+          type="button"
+          onClick={onToggleFavoritesFilter}
+          aria-pressed={showFavoritesOnly}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11.5px] font-semibold cursor-pointer touch-manipulation transition-colors shrink-0"
+          style={{
+            backgroundColor: showFavoritesOnly ? theme.accent : theme.surfaceElevated,
+            borderColor: showFavoritesOnly ? theme.accent : theme.border,
+            color: showFavoritesOnly ? theme.accentText : theme.textPrimary,
+          }}
+        >
+          <Heart
+            className="w-3.5 h-3.5"
+            style={{
+              color: showFavoritesOnly ? theme.accentText : theme.accent,
+              fill: showFavoritesOnly || favoritesCount > 0 ? 'currentColor' : 'none',
+            }}
+          />
+          <span>{TA.filters.favorites}</span>
+          {favoritesCount > 0 && (
+            <span className="font-mono-num text-[11px] opacity-90">({favoritesCount})</span>
+          )}
+        </button>
       </div>
+
+      {/* Devotional Sub-Category Switcher (இந்து / இஸ்லாமியம் / கிறிஸ்தவம்) */}
+      {showDevotionalSubMenu && !showFavoritesOnly && (
+        <div
+          className="px-3 sm:px-4 py-2 border-b shrink-0 grid grid-cols-3 gap-1.5"
+          style={{ borderColor: theme.border }}
+          role="tablist"
+          aria-label={TA.songList.devotionalPrompt}
+        >
+          {(
+            [
+              { id: 'hindu', label: TA.songList.devotionalHindu },
+              { id: 'islamic', label: TA.songList.devotionalIslamic },
+              { id: 'christian', label: TA.songList.devotionalChristian },
+            ] as const
+          ).map((item) => {
+            const active = devotionalSub === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onSelectDevotionalSub(item.id)}
+                className="py-1.5 px-2 rounded-xl text-[11.5px] sm:text-xs font-semibold border cursor-pointer touch-manipulation transition-all truncate"
+                style={{
+                  backgroundColor: active ? theme.accent : theme.surfaceElevated,
+                  borderColor: active ? theme.accent : theme.border,
+                  color: active ? theme.accentText : theme.textPrimary,
+                }}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Independently Scrolling Song List Area (Player Above Stays Fixed/Sticky) */}
       <div className="flex-1 min-h-0 overflow-y-auto isai-scroll overscroll-contain">
-        {isLoadingDrive && songs.length === 0 ? (
-          <div className="py-12 px-5 flex flex-col items-center justify-center gap-3 text-center">
-            <Loader2 className="w-6 h-6 animate-spin" style={{ color: theme.accent }} />
-            <p className="text-xs font-medium" style={{ color: theme.textMuted }}>
-              {TA.songList.loadingFromDrive}
+        {showDevotionalSubMenu && !showFavoritesOnly && !devotionalSub ? (
+          <div className="h-full min-h-[140px] py-6 px-4 flex flex-col items-center justify-center gap-3 text-center">
+            <p className="text-xs sm:text-[13px] font-semibold" style={{ color: theme.textPrimary }}>
+              {TA.songList.devotionalPrompt}
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {(
+                [
+                  { id: 'hindu', label: TA.songList.devotionalHindu },
+                  { id: 'islamic', label: TA.songList.devotionalIslamic },
+                  { id: 'christian', label: TA.songList.devotionalChristian },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectDevotionalSub(item.id)}
+                  className="px-4 py-2 rounded-xl border text-xs sm:text-[13px] font-semibold cursor-pointer touch-manipulation transition-transform active:scale-95"
+                  style={{
+                    backgroundColor: theme.surfaceElevated,
+                    borderColor: theme.accent,
+                    color: theme.textPrimary,
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : isLoadingDrive && songs.length === 0 ? (
+          <div
+            className="h-full min-h-[120px] py-12 px-5 flex items-center justify-center"
+            role="status"
+            aria-label={TA.player.loading}
+          >
+            <Loader2 className="w-6 h-6 animate-spin" style={{ color: theme.accent }} />
           </div>
         ) : driveError && songs.length === 0 ? (
           <div className="py-10 px-5 text-center flex flex-col items-center gap-3">

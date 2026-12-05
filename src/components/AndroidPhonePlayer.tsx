@@ -116,8 +116,10 @@ interface AndroidPhonePlayerProps {
   onCacheOffline: (song: Song) => void;
   onOpenCreatePlaylist: () => void;
   onRequestDeletePlaylist: (playlist: Playlist) => void;
-  selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | null;
-  onSelectCategory: (category: 'new' | 'old' | 'classic' | 'devotional' | null) => void;
+  selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | 'developer' | null;
+  onSelectCategory: (
+    category: 'new' | 'old' | 'classic' | 'devotional' | 'developer' | null
+  ) => void;
 }
 
 export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
@@ -1190,88 +1192,100 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
         </div>
       </div>
 
-      {/* Right-Side Song Category Menu (Top to Bottom: New, Old, Classic, Devotional) */}
+      {/* Right-Side Masked Scrollable Song Category Rail (Top to Bottom: New, Old, Classic, Devotional, Developer) */}
       <div
-        className="w-[76px] sm:w-[96px] md:w-[112px] shrink-0 self-stretch flex flex-col items-center justify-evenly py-1 gap-1.5 sm:gap-2 select-none relative z-20"
+        className="w-[82px] sm:w-[100px] md:w-[116px] shrink-0 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar relative z-20 select-none"
+        style={{
+          height: 'clamp(426px, 53dvh, 498px)',
+          maskImage:
+            'linear-gradient(to bottom, transparent 0%, black 6%, black 94%, transparent 100%)',
+          WebkitMaskImage:
+            'linear-gradient(to bottom, transparent 0%, black 6%, black 94%, transparent 100%)',
+        }}
         aria-label="பாடல் வகைகள்"
       >
-        {(
-          [
-            { id: 'new', label: 'New', image: '/assets/categories/new.png' },
-            { id: 'old', label: 'Old', image: '/assets/categories/old.png' },
-            { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png' },
-            { id: 'devotional', label: 'Devotional', image: '/assets/categories/devotional.png' },
-          ] as const
-        ).map((cat) => {
-          const active = selectedCategory === cat.id;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => onSelectCategory(selectedCategory === cat.id ? null : cat.id)}
-              className="group flex flex-col items-center gap-1 p-1 rounded-2xl cursor-pointer touch-manipulation focus-visible:outline-none transition-transform duration-200 active:scale-95"
-              aria-pressed={active}
-            >
-              {/* Outer 3D Glass Embossing Cushion when Selected */}
-              <span
-                className={`relative rounded-full transition-all duration-200 flex items-center justify-center ${
-                  active ? 'p-[4px] scale-110 backdrop-blur-md' : 'p-0 scale-100'
-                }`}
-                style={{
-                  background: active
-                    ? 'linear-gradient(145deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.16) 52%, rgba(0, 0, 0, 0.22) 100%)'
-                    : 'transparent',
-                  boxShadow: active
-                    ? 'inset 0 2px 3px rgba(255, 255, 255, 0.9), inset 0 -2px 4px rgba(0, 0, 0, 0.35), 0 10px 22px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(255, 255, 255, 0.28)'
-                    : 'none',
-                }}
+        <div className="flex flex-col items-center py-4 gap-3.5 sm:gap-4">
+          {(
+            [
+              { id: 'new', label: 'New', image: '/assets/categories/new.png?v=2' },
+              { id: 'old', label: 'Old', image: '/assets/categories/old.png?v=2' },
+              { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png?v=2' },
+              { id: 'devotional', label: 'Devotional', image: '/assets/categories/devotional.png?v=2' },
+              { id: 'developer', label: 'Developer', image: '/assets/categories/developer.png?v=2' },
+            ] as const
+          ).map((cat) => {
+            const active = selectedCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => onSelectCategory(selectedCategory === cat.id ? null : cat.id)}
+                className="group flex flex-col items-center gap-1 p-1 rounded-2xl cursor-pointer touch-manipulation focus-visible:outline-none transition-transform duration-200 active:scale-95 shrink-0"
+                aria-pressed={active}
               >
+                {/* Outer 3D Glass Embossing Cushion when Selected */}
                 <span
-                  className="relative w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-full overflow-hidden block"
+                  className={`relative rounded-full transition-all duration-200 flex items-center justify-center ${
+                    active ? 'p-[4px] scale-110 backdrop-blur-md' : 'p-0 scale-100'
+                  }`}
                   style={{
-                    backgroundColor: 'rgba(6, 12, 8, 0.24)',
+                    background: active
+                      ? 'linear-gradient(145deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.16) 52%, rgba(0, 0, 0, 0.22) 100%)'
+                      : 'transparent',
                     boxShadow: active
-                      ? 'inset 0 2px 4px rgba(255, 255, 255, 0.65), inset 0 -3px 6px rgba(0, 0, 0, 0.45)'
-                      : '0 6px 14px rgba(0, 0, 0, 0.25)',
+                      ? 'inset 0 2px 3px rgba(255, 255, 255, 0.9), inset 0 -2px 4px rgba(0, 0, 0, 0.35), 0 10px 22px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(255, 255, 255, 0.28)'
+                      : 'none',
                   }}
                 >
-                  <img
-                    src={cat.image}
-                    alt={cat.label}
-                    draggable={false}
-                    className="w-full h-full object-cover block pointer-events-none"
-                  />
-                  {/* Diagonal Glass Specular Gloss Overlay on Selected Circle */}
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-full pointer-events-none"
-                      style={{
-                        background:
-                          'linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.14) 38%, rgba(255, 255, 255, 0) 58%, rgba(0, 0, 0, 0.2) 100%)',
-                        boxShadow:
-                          'inset 0 1.5px 2px rgba(255, 255, 255, 0.85), inset 0 -1.5px 3px rgba(0, 0, 0, 0.35)',
-                      }}
-                    />
-                  )}
+                  <span
+                    className="relative w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-full overflow-hidden block"
+                    style={{
+                      backgroundColor: 'rgba(6, 12, 8, 0.24)',
+                      boxShadow: active
+                        ? 'inset 0 2px 4px rgba(255, 255, 255, 0.65), inset 0 -3px 6px rgba(0, 0, 0, 0.45)'
+                        : '0 6px 14px rgba(0, 0, 0, 0.25)',
+                    }}
+                  >
+                    {cat.image && (
+                      <img
+                        src={cat.image}
+                        alt={cat.label}
+                        draggable={false}
+                        className="w-full h-full object-cover block pointer-events-none"
+                      />
+                    )}
+                    {/* Diagonal Glass Specular Gloss Overlay on Selected Circle */}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full pointer-events-none"
+                        style={{
+                          background:
+                            'linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.14) 38%, rgba(255, 255, 255, 0) 58%, rgba(0, 0, 0, 0.2) 100%)',
+                          boxShadow:
+                            'inset 0 1.5px 2px rgba(255, 255, 255, 0.85), inset 0 -1.5px 3px rgba(0, 0, 0, 0.35)',
+                        }}
+                      />
+                    )}
+                  </span>
                 </span>
-              </span>
-              <span
-                className={`text-[12.5px] sm:text-[13.5px] tracking-tight text-center leading-tight whitespace-nowrap transition-all duration-200 ${
-                  active ? 'font-bold scale-105' : 'font-semibold opacity-92'
-                }`}
-                style={{
-                  color: '#ffffff',
-                  textShadow: active
-                    ? '0 2px 6px rgba(0, 0, 0, 0.65), 0 0 8px rgba(255, 255, 255, 0.45)'
-                    : '0 1px 3px rgba(0, 0, 0, 0.5)',
-                }}
-              >
-                {cat.label}
-              </span>
-            </button>
-          );
-        })}
+                <span
+                  className={`text-[12.5px] sm:text-[13.5px] tracking-tight text-center leading-tight whitespace-nowrap transition-all duration-200 ${
+                    active ? 'font-bold scale-105' : 'font-semibold opacity-92'
+                  }`}
+                  style={{
+                    color: '#ffffff',
+                    textShadow: active
+                      ? '0 2px 6px rgba(0, 0, 0, 0.65), 0 0 8px rgba(255, 255, 255, 0.45)'
+                      : '0 1px 3px rgba(0, 0, 0, 0.5)',
+                  }}
+                >
+                  {cat.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

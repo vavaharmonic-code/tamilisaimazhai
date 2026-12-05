@@ -319,6 +319,22 @@ export function useAudioPlayer({
     [ensureAudioGraph, loadAndPlaySongById]
   );
 
+  const restoreSong = useCallback((songId: string, contextQueueIds?: string[]) => {
+    const song = songsByIdRef.current.get(songId);
+    if (!song) return;
+    const nextQueue =
+      contextQueueIds && contextQueueIds.length > 0 ? contextQueueIds : [songId];
+    const idx = nextQueue.indexOf(songId);
+    const resolvedQueue = idx >= 0 ? nextQueue : [songId, ...nextQueue];
+    const resolvedIdx = idx >= 0 ? idx : 0;
+
+    setQueueIds(resolvedQueue);
+    setCurrentIndex(resolvedIdx);
+    setCurrentSongId(songId);
+    setDuration(song.durationSec || 0);
+    setCurrentTime(0);
+  }, []);
+
   const togglePlayPause = useCallback(async () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -338,6 +354,11 @@ export function useAudioPlayer({
           void loadAndPlaySongById(firstSong.id, allIds, 0);
         }
       }
+      return;
+    }
+
+    if (!audio.src) {
+      void loadAndPlaySongById(currentSongId);
       return;
     }
 
@@ -639,6 +660,7 @@ export function useAudioPlayer({
     sleepTimerMin,
     spectrumBars,
     playSong,
+    restoreSong,
     togglePlayPause,
     playNext,
     playPrev,
