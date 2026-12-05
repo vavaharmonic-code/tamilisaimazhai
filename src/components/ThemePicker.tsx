@@ -28,17 +28,17 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ activeTheme, onSelectT
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
           backgroundColor: activeTheme.surfaceElevated,
           border: `1px solid ${activeTheme.border}`,
-          color: activeTheme.textPrimary,
+          color: activeTheme.accent,
         }}
+        title={activeTheme.name}
         aria-expanded={open}
         aria-label={TA.themePicker.label}
       >
         <Palette className="w-3.5 h-3.5" style={{ color: activeTheme.accent }} />
-        <span>{activeTheme.name}</span>
       </button>
 
       {open && (

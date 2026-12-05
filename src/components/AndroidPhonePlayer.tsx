@@ -163,6 +163,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   const [phoneSearch, setPhoneSearch] = useState('');
   const [browseFilter, setBrowseFilter] = useState<'all' | 'offline' | 'favorites'>('all');
   const [showEq, setShowEq] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<'new' | 'old' | 'classic' | null>(null);
 
   const [clockLabel, setClockLabel] = useState<string>(getFormattedLiveTime);
   const [networkLabel, setNetworkLabel] = useState<string>(() => readNetworkLabel(isOnline));
@@ -264,13 +265,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   return (
     <section
       aria-label="தமிழ் மொபைல் இசை பிளேயர்"
-      className="relative shrink-0 rounded-[24px] py-4 sm:py-6 px-3 sm:px-5 overflow-hidden flex items-center justify-center shadow-xl overscroll-none"
+      className="relative shrink-0 rounded-[24px] py-4 sm:py-6 px-3 sm:px-5 overflow-hidden flex items-center justify-between gap-2.5 sm:gap-4 shadow-xl overscroll-none"
       style={{
         background: theme.stageGradient,
       }}
     >
-      {/* Proportionally Compact Centered Android Phone Frame with Breathing Space */}
-      <div className="relative mx-auto w-full max-w-[252px] sm:max-w-[266px] flex flex-col items-center justify-center">
+      {/* Left-Aligned Compact Android Phone Frame with Breathing Space */}
+      <div className="relative flex-1 min-w-0 max-w-[238px] sm:max-w-[264px] flex flex-col items-center justify-center">
         {/* Hardware Side Keys */}
         <div
           aria-hidden="true"
@@ -607,10 +608,10 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         </div>
                       </div>
 
-                      {/* Clean Song Title Only — Fixed Height So Playing State Never Shifts Volume Bar */}
-                      <div className="flex items-center justify-between gap-1.5 h-7 shrink-0">
+                      {/* Clean Song Title Only — 3pt Smaller on Mobile So Full Text Fits Clearly */}
+                      <div className="flex items-center justify-between gap-1.5 h-6 shrink-0">
                         <div className="min-w-0 flex-1">
-                          <h2 className="font-display text-[13.5px] font-bold truncate leading-snug">
+                          <h2 className="font-display text-[10.5px] sm:text-[11.5px] font-bold truncate leading-snug">
                             {currentSong
                               ? formatSongTitle(currentSong.title)
                               : TA.player.selectSong}
@@ -1163,6 +1164,53 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Right-Side Song Category Placeholders (Top to Bottom: New, Old, Classic) */}
+      <div
+        className="w-[74px] sm:w-[98px] shrink-0 self-stretch flex flex-col items-center justify-evenly py-2 gap-3 select-none"
+        aria-label="பாடல் வகைகள்"
+      >
+        {(
+          [
+            { id: 'new', label: 'New songs' },
+            { id: 'old', label: 'Old songs' },
+            { id: 'classic', label: 'Classic songs' },
+          ] as const
+        ).map((cat) => {
+          const active = selectedCategory === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setSelectedCategory((prev) => (prev === cat.id ? null : cat.id))}
+              className="group flex flex-col items-center gap-1.5 cursor-pointer focus-visible:outline-none"
+              aria-pressed={active}
+            >
+              <span
+                className="w-14 h-14 sm:w-[68px] sm:h-[68px] rounded-full transition-transform duration-150 group-active:scale-95 shadow-md block"
+                style={{
+                  backgroundColor: 'rgba(6, 12, 8, 0.24)',
+                  border: active
+                    ? '2.5px solid #ffffff'
+                    : '2px solid rgba(255, 255, 255, 0.45)',
+                  boxShadow: active
+                    ? '0 0 0 3px rgba(255, 255, 255, 0.22), 0 8px 18px rgba(0, 0, 0, 0.28)'
+                    : '0 6px 14px rgba(0, 0, 0, 0.2)',
+                }}
+              />
+              <span
+                className="text-[10px] sm:text-[11px] font-semibold tracking-tight text-center leading-tight whitespace-nowrap"
+                style={{
+                  color: '#ffffff',
+                  textShadow: '0 1px 3px rgba(0, 0, 0, 0.5)',
+                }}
+              >
+                {cat.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </section>
   );
