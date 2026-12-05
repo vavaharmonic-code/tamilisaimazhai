@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { LogOut, RefreshCw, X } from 'lucide-react';
 import { AndroidPhonePlayer } from './components/AndroidPhonePlayer';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SongListSection } from './components/SongListSection';
@@ -108,6 +108,8 @@ export default function App() {
   const [driveError, setDriveError] = useState<string | null>(null);
   const [devotionalError, setDevotionalError] = useState<string | null>(null);
   const [downloadingIds, setDownloadingIds] = useState<Record<string, number>>({});
+  const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
+  const [isExited, setIsExited] = useState<boolean>(false);
   const restoredLastSongRef = useRef<boolean>(false);
 
   const [editingSong, setEditingSong] = useState<Song | null>(null);
@@ -668,6 +670,68 @@ export default function App() {
     [notify, songsById, updateAllCatalogLists]
   );
 
+  const handleExitApp = useCallback(() => {
+    player.stopPlayback();
+    if (document.fullscreenElement && document.exitFullscreen) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    try {
+      window.close();
+    } catch {
+      // Browser tab may restrict window.close()
+    }
+    window.setTimeout(() => {
+      if (!window.closed) {
+        setIsExited(true);
+      }
+    }, 180);
+  }, [player]);
+
+  if (isExited) {
+    return (
+      <div
+        className="h-dvh w-full flex flex-col items-center justify-center p-6 text-center transition-colors duration-300"
+        style={{
+          backgroundColor: theme.appBg,
+          color: theme.textPrimary,
+        }}
+      >
+        <div
+          className="w-full max-w-xs rounded-2xl p-6 border shadow-2xl flex flex-col items-center gap-3"
+          style={{
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+          }}
+        >
+          <div
+            className="w-11 h-11 rounded-full flex items-center justify-center"
+            style={{
+              backgroundColor: theme.surfaceElevated,
+              color: theme.accent,
+            }}
+          >
+            <LogOut className="w-5 h-5" />
+          </div>
+          <h1 className="font-display text-base font-bold">{TA.pwa.exitedTitle}</h1>
+          <p className="text-xs leading-relaxed" style={{ color: theme.textMuted }}>
+            {TA.pwa.exitedSub}
+          </p>
+          <button
+            type="button"
+            onClick={() => setIsExited(false)}
+            className="mt-1 w-full py-2.5 rounded-xl text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: theme.accent,
+              color: theme.accentText,
+            }}
+          >
+            {TA.pwa.reopenApp}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className="h-[100dvh] w-full overflow-hidden overscroll-none flex flex-col transition-colors duration-200"
@@ -712,6 +776,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setRefreshTrigger((n) => n + 1);
                 if ('serviceWorker' in navigator) {
                   navigator.serviceWorker.getRegistrations().then((regs) => {
                     regs.forEach((r) => void r.update());
@@ -737,6 +802,20 @@ export default function App() {
             </button>
             <PWAInstallButton theme={theme} />
             <ThemePicker activeTheme={theme} onSelectTheme={setThemeId} />
+            <button
+              type="button"
+              onClick={handleExitApp}
+              className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors hover:opacity-90"
+              style={{
+                backgroundColor: theme.surfaceElevated,
+                borderColor: theme.border,
+                color: theme.textMuted,
+              }}
+              title={TA.pwa.exitApp}
+              aria-label={TA.pwa.exitApp}
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </header>
@@ -768,6 +847,7 @@ export default function App() {
           downloadingIds={downloadingIds}
           selectedCategory={selectedCategory}
           onSelectCategory={handleSelectCategory}
+          refreshTrigger={refreshTrigger}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
           onTogglePlayPause={() => void player.togglePlayPause()}
           onNext={player.playNext}

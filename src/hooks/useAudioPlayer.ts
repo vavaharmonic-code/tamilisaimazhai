@@ -640,6 +640,25 @@ export function useAudioPlayer({
     navigator.mediaSession.setActionHandler('nexttrack', () => playNext());
   }, [currentSong, playNext, playPrev, togglePlayPause]);
 
+  const stopPlayback = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+    }
+    setIsPlaying(false);
+    setIsBuffering(false);
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.playbackState = 'none';
+      } catch {
+        // ignore unsupported mediaSession playbackState
+      }
+    }
+    if (audioCtxRef.current && audioCtxRef.current.state === 'running') {
+      void audioCtxRef.current.suspend().catch(() => {});
+    }
+  }, []);
+
   return {
     currentSong,
     currentSongId,
@@ -675,5 +694,6 @@ export function useAudioPlayer({
     setEqBandGain,
     resetEq,
     setSleepTimer,
+    stopPlayback,
   };
 }

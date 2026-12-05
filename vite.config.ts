@@ -51,6 +51,7 @@ export default defineConfig(() => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
+          ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
           globPatterns: ['**/*.{js,css,ico,png,svg,jpg,woff,woff2}'],
           navigateFallback: null,
           runtimeCaching: [

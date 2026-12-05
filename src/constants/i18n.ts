@@ -111,6 +111,10 @@ export const TA = {
     iosStep2: '2. "Add to Home Screen" என்பதைத் தேர்ந்தெடுக்கவும்.',
     browserInstallStep1: '1. உலாவியின் மெனு (⋮) அல்லது பகிர் பொத்தானை அழுத்தவும்.',
     browserInstallStep2: '2. "Install app" அல்லது "Add to Home Screen" என்பதைத் தேர்ந்தெடுக்கவும்.',
+    exitApp: 'செயலியை மூடு',
+    exitedTitle: 'இசை மழை மூடப்பட்டது',
+    exitedSub: 'இசை நிறுத்தப்பட்டது. மீண்டும் கேட்க கீழே அழுத்தவும்.',
+    reopenApp: 'மீண்டும் திற',
     close: 'மூடு',
   },
   toasts: {

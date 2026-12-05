@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -121,6 +121,7 @@ interface AndroidPhonePlayerProps {
   onSelectCategory: (
     category: 'new' | 'old' | 'classic' | 'devotional' | 'developer' | null
   ) => void;
+  refreshTrigger?: number;
 }
 
 export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
@@ -166,11 +167,14 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   onRequestDeletePlaylist,
   selectedCategory,
   onSelectCategory,
+  refreshTrigger = 0,
 }) => {
   const [phoneTab, setPhoneTab] = useState<PhoneTab>('player');
   const [phoneSearch, setPhoneSearch] = useState('');
   const [browseFilter, setBrowseFilter] = useState<'all' | 'offline' | 'favorites'>('all');
   const [showEq, setShowEq] = useState(false);
+  const railRef = useRef<HTMLDivElement>(null);
+  const [railAtTop, setRailAtTop] = useState(true);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showInstallHint, setShowInstallHint] = useState<boolean>(() => {
     try {
@@ -198,6 +202,18 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
       setShowInstallGuide(true);
     }
   };
+
+  // Always start / refresh the category circle rail at the very top so the "New" circle is always visible
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    if (refreshTrigger > 0) {
+      rail.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      rail.scrollTop = 0;
+    }
+    setRailAtTop(true);
+  }, [refreshTrigger]);
 
   const [clockLabel, setClockLabel] = useState<string>(getFormattedLiveTime);
   const [networkLabel, setNetworkLabel] = useState<string>(() => readNetworkLabel(isOnline));
@@ -1302,17 +1318,21 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
 
       {/* Right-Side Masked Scrollable Song Category Rail (Top to Bottom: New, Old, Classic, Devotional, Developer) */}
       <div
+        ref={railRef}
+        onScroll={(e) => setRailAtTop(e.currentTarget.scrollTop <= 4)}
         className="w-[82px] sm:w-[100px] md:w-[116px] shrink-0 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar relative z-20 select-none"
         style={{
           height: 'clamp(426px, 53dvh, 498px)',
-          maskImage:
-            'linear-gradient(to bottom, transparent 0%, black 6%, black 94%, transparent 100%)',
-          WebkitMaskImage:
-            'linear-gradient(to bottom, transparent 0%, black 6%, black 94%, transparent 100%)',
+          maskImage: railAtTop
+            ? 'linear-gradient(to bottom, black 0%, black 90%, transparent 100%)'
+            : 'linear-gradient(to bottom, transparent 0%, black 7%, black 91%, transparent 100%)',
+          WebkitMaskImage: railAtTop
+            ? 'linear-gradient(to bottom, black 0%, black 90%, transparent 100%)'
+            : 'linear-gradient(to bottom, transparent 0%, black 7%, black 91%, transparent 100%)',
         }}
         aria-label="பாடல் வகைகள்"
       >
-        <div className="flex flex-col items-center py-4 gap-3.5 sm:gap-4">
+        <div className="flex flex-col items-center pt-2 pb-5 gap-3.5 sm:gap-4">
           {(
             [
               { id: 'new', label: 'New', image: '/assets/categories/new.png?v=2' },
