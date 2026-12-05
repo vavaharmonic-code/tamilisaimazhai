@@ -465,7 +465,14 @@ export default function App() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => void loadPublicDriveCatalog(true)}
+              onClick={() => {
+                if ('serviceWorker' in navigator) {
+                  navigator.serviceWorker.getRegistrations().then((regs) => {
+                    regs.forEach((r) => void r.update());
+                  });
+                }
+                void loadPublicDriveCatalog(true);
+              }}
               disabled={isLoadingDrive}
               className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50"
               style={{
