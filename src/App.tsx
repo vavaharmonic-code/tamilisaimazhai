@@ -109,6 +109,7 @@ export default function App() {
   const [devotionalError, setDevotionalError] = useState<string | null>(null);
   const [downloadingIds, setDownloadingIds] = useState<Record<string, number>>({});
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
+  const [scrollToPlayingTrigger, setScrollToPlayingTrigger] = useState<number>(0);
   const [isExited, setIsExited] = useState<boolean>(false);
   const restoredLastSongRef = useRef<boolean>(false);
 
@@ -460,6 +461,98 @@ export default function App() {
       // ignore storage read error
     }
   }, [activeListSongs, devotionalCatalogs, player, songs, songsById]);
+
+  // When the user stops exploring the app while a song is playing, automatically return to the playing song's list & scroll to it
+  useEffect(() => {
+    if (
+      !player.isPlaying ||
+      !player.currentSongId ||
+      isExited ||
+      Boolean(editingSong) ||
+      createPlaylistOpen ||
+      Boolean(deletePlaylistTarget)
+    ) {
+      return;
+    }
+
+    const playingId = player.currentSongId;
+    const IDLE_RETURN_MS = 4500;
+    let idleTimer: number | null = null;
+
+    const returnToPlayingSongList = () => {
+      // Do not interrupt if the user is focused inside a text input (e.g., Search)
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') &&
+        (activeEl as HTMLInputElement).type !== 'range'
+      ) {
+        return;
+      }
+
+      const inHindu = devotionalCatalogs.hindu.some((s) => s.id === playingId);
+      const inIslamic = devotionalCatalogs.islamic.some((s) => s.id === playingId);
+      const inChristian = devotionalCatalogs.christian.some((s) => s.id === playingId);
+      const inOld = songs.some((s) => s.id === playingId);
+
+      const playingIsInCurrentList = activeListSongs.some((s) => s.id === playingId);
+
+      if (!playingIsInCurrentList) {
+        setShowFavoritesOnly(false);
+        if (inHindu) {
+          setSelectedCategory('devotional');
+          setDevotionalSub('hindu');
+        } else if (inIslamic) {
+          setSelectedCategory('devotional');
+          setDevotionalSub('islamic');
+        } else if (inChristian) {
+          setSelectedCategory('devotional');
+          setDevotionalSub('christian');
+        } else if (inOld) {
+          setSelectedCategory('old');
+        }
+      }
+
+      setScrollToPlayingTrigger((n) => n + 1);
+    };
+
+    const scheduleIdleReturn = () => {
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(returnToPlayingSongList, IDLE_RETURN_MS);
+    };
+
+    const onUserExplore = () => {
+      scheduleIdleReturn();
+    };
+
+    // Start countdown immediately in case user already navigated away or scrolled
+    scheduleIdleReturn();
+
+    window.addEventListener('pointerdown', onUserExplore, { passive: true });
+    window.addEventListener('touchstart', onUserExplore, { passive: true });
+    window.addEventListener('wheel', onUserExplore, { passive: true });
+    window.addEventListener('keydown', onUserExplore);
+    window.addEventListener('scroll', onUserExplore, { capture: true, passive: true });
+
+    return () => {
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      window.removeEventListener('pointerdown', onUserExplore);
+      window.removeEventListener('touchstart', onUserExplore);
+      window.removeEventListener('wheel', onUserExplore);
+      window.removeEventListener('keydown', onUserExplore);
+      window.removeEventListener('scroll', onUserExplore, true);
+    };
+  }, [
+    player.isPlaying,
+    player.currentSongId,
+    isExited,
+    editingSong,
+    createPlaylistOpen,
+    deletePlaylistTarget,
+    activeListSongs,
+    devotionalCatalogs,
+    songs,
+  ]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -898,6 +991,7 @@ export default function App() {
           showDevotionalSubMenu={selectedCategory === 'devotional'}
           devotionalSub={devotionalSub}
           onSelectDevotionalSub={handleSelectDevotionalSub}
+          scrollToPlayingTrigger={scrollToPlayingTrigger}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
           onTogglePlayPause={() => void player.togglePlayPause()}
           onToggleFavorite={handleToggleFavorite}

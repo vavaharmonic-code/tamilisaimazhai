@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Download,
@@ -41,6 +41,7 @@ interface SongListSectionProps {
   showDevotionalSubMenu: boolean;
   devotionalSub: 'hindu' | 'islamic' | 'christian' | null;
   onSelectDevotionalSub: (sub: 'hindu' | 'islamic' | 'christian') => void;
+  scrollToPlayingTrigger?: number;
 }
 
 export const SongListSection: React.FC<SongListSectionProps> = ({
@@ -68,10 +69,32 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
   showDevotionalSubMenu,
   devotionalSub,
   onSelectDevotionalSub,
+  scrollToPlayingTrigger = 0,
 }) => {
   const [menuSongId, setMenuSongId] = useState<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const activeRowRef = useRef<HTMLDivElement>(null);
 
   const queueIds = useMemo(() => songs.map((s) => s.id), [songs]);
+
+  useEffect(() => {
+    if (!scrollToPlayingTrigger || !currentSongId) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const container = scrollContainerRef.current;
+      const row = activeRowRef.current;
+      if (!container || !row) return;
+      const containerRect = container.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const relativeTop = rowRect.top - containerRect.top + container.scrollTop;
+      const targetTop = Math.max(
+        0,
+        relativeTop - container.clientHeight / 2 + row.clientHeight / 2
+      );
+      if (Math.abs(container.scrollTop - targetTop) < 4) return;
+      container.scrollTo({ top: targetTop, behavior: 'smooth' });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [scrollToPlayingTrigger, currentSongId, songs.length]);
 
   return (
     <section
@@ -158,7 +181,10 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
       )}
 
       {/* Independently Scrolling Song List Area (Player Above Stays Fixed/Sticky) */}
-      <div className="flex-1 min-h-0 overflow-y-auto isai-scroll overscroll-contain">
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 min-h-0 overflow-y-auto isai-scroll overscroll-contain"
+      >
         {showDevotionalSubMenu && !showFavoritesOnly && !devotionalSub ? (
           <div className="h-full min-h-[120px] py-10 px-5 flex items-center justify-center text-center">
             <p className="text-xs sm:text-[13px] font-medium" style={{ color: theme.textMuted }}>
@@ -201,10 +227,12 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
               const dlPct = downloadingIds[song.id];
               const isDownloading = dlPct !== undefined;
               const trackNum = idx + 1;
+              const displayTitle = formatSongTitle(song.title);
 
               return (
                 <div
                   key={song.id}
+                  ref={isCurrent ? activeRowRef : undefined}
                   onMouseEnter={() => {
                     if (!song.isOfflineCached && song.driveFileId) {
                       prefetchPublicDriveSong(song.driveFileId);
@@ -221,14 +249,14 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
                     borderColor: theme.border,
                   }}
                 >
-                  {/* Play / Cover Button */}
+                  {/* Play / Cover Button — Stays Fixed in Place */}
                   <button
                     type="button"
                     onClick={() =>
                       isCurrent ? onTogglePlayPause() : onPlaySong(song.id, queueIds)
                     }
                     className="relative w-10 h-10 rounded-xl overflow-hidden shrink-0 cursor-pointer group"
-                    aria-label={formatSongTitle(song.title)}
+                    aria-label={displayTitle}
                   >
                     <img
                       src={song.coverArt}
@@ -252,24 +280,38 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
                     </div>
                   </button>
 
-                  {/* Song Title Only (No Subtitles, No - ARR) */}
+                  {/* Song Title Only — Smooth Marquee when Currently Playing (Thumbnail & Number Stay Fixed) */}
                   <button
                     type="button"
                     onClick={() => onPlaySong(song.id, queueIds)}
-                    className="min-w-0 flex-1 text-left cursor-pointer py-1"
+                    className="min-w-0 flex-1 flex items-center gap-1.5 text-left cursor-pointer py-1 overflow-hidden"
                   >
-                    <p
-                      className="text-[13px] font-semibold truncate"
-                      style={{ color: isCurrent ? theme.accent : theme.textPrimary }}
+                    <span
+                      className="font-mono-num text-[11px] shrink-0"
+                      style={{ color: theme.textMuted }}
                     >
-                      <span
-                        className="font-mono-num text-[11px] mr-1.5"
-                        style={{ color: theme.textMuted }}
-                      >
-                        {trackNum}.
+                      {trackNum}.
+                    </span>
+                    {isCurrent && isPlaying ? (
+                      <span className="min-w-0 flex-1 isai-marquee-viewport">
+                        <span
+                          className="isai-marquee-track text-[13px] font-semibold"
+                          style={{ color: theme.accent }}
+                        >
+                          <span className="pr-10">{displayTitle}</span>
+                          <span className="pr-10" aria-hidden="true">
+                            {displayTitle}
+                          </span>
+                        </span>
                       </span>
-                      {formatSongTitle(song.title)}
-                    </p>
+                    ) : (
+                      <span
+                        className="min-w-0 flex-1 text-[13px] font-semibold truncate"
+                        style={{ color: isCurrent ? theme.accent : theme.textPrimary }}
+                      >
+                        {displayTitle}
+                      </span>
+                    )}
                   </button>
 
                   {/* Row Quick Actions */}
