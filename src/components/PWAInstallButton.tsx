@@ -42,14 +42,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme }) => 
         <button
           type="button"
           onClick={() => void install()}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap transition-opacity hover:opacity-90"
+          className="w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-90"
           style={{
             backgroundColor: theme.accent,
             color: theme.accentText,
           }}
+          title={TA.pwa.installBtn}
+          aria-label={TA.pwa.installBtn}
         >
           <Download className="w-3.5 h-3.5" />
-          <span>{TA.pwa.installBtn}</span>
         </button>
       )}
 
@@ -57,15 +58,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme }) => 
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer whitespace-nowrap"
+          className="w-8 h-8 rounded-lg inline-flex items-center justify-center border cursor-pointer"
           style={{
             backgroundColor: theme.surfaceElevated,
             borderColor: theme.border,
-            color: theme.textPrimary,
+            color: theme.accent,
           }}
+          title={TA.pwa.installBtn}
+          aria-label={TA.pwa.installBtn}
         >
-          <Download className="w-3.5 h-3.5" style={{ color: theme.accent }} />
-          <span>{TA.pwa.installBtn}</span>
+          <Download className="w-3.5 h-3.5" />
         </button>
       )}
 

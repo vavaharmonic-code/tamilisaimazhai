@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { TA } from '../constants/i18n';
 import { ARTWORK_ASSETS, EQ_LABELS, EQ_PRESETS } from '../constants/themes';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { prefetchPublicDriveSong } from '../services/driveApi';
 import { EqPresetId, PhoneTab, Playlist, RepeatMode, Song, ThemeDefinition } from '../types/music';
 import { formatBytes, formatSongTitle, formatTime } from '../utils/tamilMetadata';
@@ -163,7 +164,10 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   const [phoneSearch, setPhoneSearch] = useState('');
   const [browseFilter, setBrowseFilter] = useState<'all' | 'offline' | 'favorites'>('all');
   const [showEq, setShowEq] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<'new' | 'old' | 'classic' | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<
+    'new' | 'old' | 'classic' | 'devotional' | null
+  >(null);
+  const { isInstallable, isInstalled, install } = usePWAInstall();
 
   const [clockLabel, setClockLabel] = useState<string>(getFormattedLiveTime);
   const [networkLabel, setNetworkLabel] = useState<string>(() => readNetworkLabel(isOnline));
@@ -1116,7 +1120,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               )}
             </div>
 
-            {/* Android Bottom Navigation Bar (4 Tamil Tabs — 4th tab: பதிவிறக்கம்) */}
+            {/* Android Bottom Navigation Bar (4th icon: icon-only app download, auto-disabled once installed) */}
             <nav
               aria-label="மொபைல் தாவல்கள்"
               className="grid grid-cols-4 border-t shrink-0 pt-1 pb-1 select-none"
@@ -1133,22 +1137,41 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   { id: 'offline', label: TA.phoneTabs.offline, Icon: Download },
                 ] as const
               ).map(({ id, label, Icon }) => {
-                const active = phoneTab === id;
+                const isDownloadTab = id === 'offline';
+                const isDisabled = isDownloadTab && isInstalled;
+                const active = phoneTab === id && !isDisabled;
                 return (
                   <button
                     key={id}
                     type="button"
+                    disabled={isDisabled}
                     onClick={() => {
+                      if (isDownloadTab) {
+                        if (isInstalled) return;
+                        if (isInstallable) {
+                          void install();
+                          return;
+                        }
+                      }
                       setPhoneTab(id);
                       if (id !== 'player') setShowEq(false);
                     }}
-                    className="flex flex-col items-center justify-center min-h-[38px] gap-0.5 cursor-pointer transition-colors px-0.5"
+                    className={`flex flex-col items-center justify-center min-h-[38px] gap-0.5 transition-colors px-0.5 ${
+                      isDisabled
+                        ? 'opacity-30 cursor-not-allowed pointer-events-none'
+                        : 'cursor-pointer'
+                    }`}
                     style={{ color: active ? theme.accent : theme.phoneMuted }}
+                    title={label}
+                    aria-label={label}
+                    aria-disabled={isDisabled}
                   >
                     <Icon className="w-4 h-4" />
-                    <span className="text-[9px] font-semibold tracking-tight leading-normal truncate max-w-full">
-                      {label}
-                    </span>
+                    {!isDownloadTab && (
+                      <span className="text-[9px] font-semibold tracking-tight leading-normal truncate max-w-full">
+                        {label}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1166,16 +1189,17 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
         </div>
       </div>
 
-      {/* Right-Side Song Category Placeholders (Top to Bottom: New, Old, Classic) */}
+      {/* Right-Side Song Category Menu (Top to Bottom: New, Old, Classic, Devotional) */}
       <div
-        className="w-[74px] sm:w-[98px] shrink-0 self-stretch flex flex-col items-center justify-evenly py-2 gap-3 select-none"
+        className="w-[78px] sm:w-[96px] shrink-0 self-stretch flex flex-col items-center justify-evenly py-1 gap-2 select-none"
         aria-label="பாடல் வகைகள்"
       >
         {(
           [
-            { id: 'new', label: 'New songs' },
-            { id: 'old', label: 'Old songs' },
-            { id: 'classic', label: 'Classic songs' },
+            { id: 'new', label: 'New', image: '/assets/categories/new.png' },
+            { id: 'old', label: 'Old', image: '/assets/categories/old.png' },
+            { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png' },
+            { id: 'devotional', label: 'Devotional', image: '/assets/categories/devotional.png' },
           ] as const
         ).map((cat) => {
           const active = selectedCategory === cat.id;
@@ -1184,20 +1208,26 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               key={cat.id}
               type="button"
               onClick={() => setSelectedCategory((prev) => (prev === cat.id ? null : cat.id))}
-              className="group flex flex-col items-center gap-1.5 cursor-pointer focus-visible:outline-none"
+              className="group flex flex-col items-center gap-1 cursor-pointer focus-visible:outline-none"
               aria-pressed={active}
             >
               <span
-                className="w-14 h-14 sm:w-[68px] sm:h-[68px] rounded-full transition-transform duration-150 group-active:scale-95 shadow-md block"
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden transition-transform duration-150 group-active:scale-95 shadow-md block"
                 style={{
                   backgroundColor: 'rgba(6, 12, 8, 0.24)',
                   boxShadow: active
-                    ? '0 0 0 3px rgba(255, 255, 255, 0.35), 0 8px 18px rgba(0, 0, 0, 0.28)'
-                    : '0 6px 14px rgba(0, 0, 0, 0.2)',
+                    ? '0 0 0 3px rgba(255, 255, 255, 0.45), 0 8px 18px rgba(0, 0, 0, 0.28)'
+                    : '0 6px 14px rgba(0, 0, 0, 0.25)',
                 }}
-              />
+              >
+                <img
+                  src={cat.image}
+                  alt={cat.label}
+                  className="w-full h-full object-cover block"
+                />
+              </span>
               <span
-                className="text-[10px] sm:text-[11px] font-semibold tracking-tight text-center leading-tight whitespace-nowrap"
+                className="text-[12.5px] sm:text-[13.5px] font-semibold tracking-tight text-center leading-tight whitespace-nowrap"
                 style={{
                   color: '#ffffff',
                   textShadow: '0 1px 3px rgba(0, 0, 0, 0.5)',
