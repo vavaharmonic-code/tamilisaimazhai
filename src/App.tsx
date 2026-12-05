@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 import { AndroidPhonePlayer } from './components/AndroidPhonePlayer';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SongListSection } from './components/SongListSection';
@@ -222,6 +222,7 @@ export default function App() {
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
+          target.tagName === 'BUTTON' ||
           target.isContentEditable)
       ) {
         return;
@@ -462,6 +463,21 @@ export default function App() {
           </span>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void loadPublicDriveCatalog(true)}
+              disabled={isLoadingDrive}
+              className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50"
+              style={{
+                backgroundColor: theme.surfaceElevated,
+                borderColor: theme.border,
+                color: isLoadingDrive ? theme.accent : theme.textMuted,
+              }}
+              title={TA.songList.refresh}
+              aria-label={TA.songList.refresh}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingDrive ? 'animate-spin' : ''}`} />
+            </button>
             <PWAInstallButton theme={theme} />
             <ThemePicker activeTheme={theme} onSelectTheme={setThemeId} />
           </div>

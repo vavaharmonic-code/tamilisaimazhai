@@ -82,18 +82,25 @@ export function useAudioPlayer({
 
   const syncVolumeToAudio = useCallback((vol: number, muted: boolean) => {
     const effective = muted ? 0 : Math.max(0, Math.min(1, vol));
+    const audio = audioRef.current;
     const ctx = audioCtxRef.current;
     const gainNode = gainNodeRef.current;
 
     if (ctx && gainNode) {
-      if (audioRef.current) {
-        audioRef.current.volume = 1;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      if (audio) {
+        if (audio.muted) audio.muted = false;
+        if (audio.volume !== 1) audio.volume = 1;
       }
       const now = ctx.currentTime;
       gainNode.gain.cancelScheduledValues(now);
-      gainNode.gain.setTargetAtTime(effective, now, 0.015);
-    } else if (audioRef.current) {
-      audioRef.current.volume = effective;
+      gainNode.gain.setValueAtTime(effective, now);
+      gainNode.gain.value = effective;
+    } else if (audio) {
+      audio.muted = muted;
+      audio.volume = effective;
     }
   }, []);
 
@@ -103,11 +110,15 @@ export function useAudioPlayer({
       const filters = filtersRef.current;
       if (!ctx || filters.length === 0) return;
 
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
       const now = ctx.currentTime;
       filters.forEach((filter, i) => {
         const targetGain = enabled ? gains[i] ?? 0 : 0;
         filter.gain.cancelScheduledValues(now);
-        filter.gain.setTargetAtTime(targetGain, now, 0.015);
+        filter.gain.setValueAtTime(targetGain, now);
+        filter.gain.value = targetGain;
       });
     },
     []
@@ -227,13 +238,16 @@ export function useAudioPlayer({
         } else {
           setIsBuffering(false);
           setIsPlaying(false);
-          onNotify(TA.toasts.streamError, 'error');
+          onNotifyRef.current(TA.toasts.streamError, 'error');
           return;
         }
 
         audio.playbackRate = playbackRateRef.current;
         ensureAudioGraph();
         syncVolumeToAudio(volumeRef.current, isMutedRef.current);
+        if (audioCtxRef.current?.state === 'suspended') {
+          await audioCtxRef.current.resume().catch(() => {});
+        }
 
         try {
           await audio.play();
@@ -246,6 +260,9 @@ export function useAudioPlayer({
             audio.src = getDirectDriveStreamUrl(song.driveFileId);
             ensureAudioGraph();
             syncVolumeToAudio(volumeRef.current, isMutedRef.current);
+            if (audioCtxRef.current?.state === 'suspended') {
+              await audioCtxRef.current.resume().catch(() => {});
+            }
             await audio.play();
           } else {
             throw playErr;
@@ -282,6 +299,8 @@ export function useAudioPlayer({
 
   const playSong = useCallback(
     (songId: string, contextQueueIds?: string[]) => {
+      // Unlock/create Web Audio graph synchronously inside the user tap gesture
+      ensureAudioGraph();
       const nextQueue =
         contextQueueIds && contextQueueIds.length > 0
           ? contextQueueIds
@@ -297,12 +316,14 @@ export function useAudioPlayer({
       setCurrentIndex(resolvedIdx);
       void loadAndPlaySongById(songId, resolvedQueue, resolvedIdx);
     },
-    [loadAndPlaySongById]
+    [ensureAudioGraph, loadAndPlaySongById]
   );
 
   const togglePlayPause = useCallback(async () => {
     const audio = audioRef.current;
     if (!audio) return;
+
+    ensureAudioGraph();
 
     if (!currentSongId) {
       if (queueIdsRef.current.length > 0) {
@@ -321,7 +342,10 @@ export function useAudioPlayer({
     }
 
     if (audio.paused) {
-      ensureAudioGraph();
+      syncVolumeToAudio(volumeRef.current, isMutedRef.current);
+      if (audioCtxRef.current?.state === 'suspended') {
+        await audioCtxRef.current.resume().catch(() => {});
+      }
       try {
         await audio.play();
         setIsPlaying(true);
@@ -332,7 +356,7 @@ export function useAudioPlayer({
       audio.pause();
       setIsPlaying(false);
     }
-  }, [currentSongId, ensureAudioGraph, loadAndPlaySongById]);
+  }, [currentSongId, ensureAudioGraph, loadAndPlaySongById, syncVolumeToAudio]);
 
   const playNext = useCallback(() => {
     const q = queueIdsRef.current;
@@ -466,18 +490,15 @@ export function useAudioPlayer({
     applyEqPreset('flat');
   }, [applyEqPreset]);
 
-  const setSleepTimer = useCallback(
-    (minutes: number) => {
-      setSleepTimerMinState(minutes);
-      if (minutes > 0) {
-        setSleepEndsAt(Date.now() + minutes * 60 * 1000);
-        onNotify(TA.toasts.sleepSet(minutes), 'info');
-      } else {
-        setSleepEndsAt(null);
-      }
-    },
-    [onNotify]
-  );
+  const setSleepTimer = useCallback((minutes: number) => {
+    setSleepTimerMinState(minutes);
+    if (minutes > 0) {
+      setSleepEndsAt(Date.now() + minutes * 60 * 1000);
+      onNotifyRef.current(TA.toasts.sleepSet(minutes), 'info');
+    } else {
+      setSleepEndsAt(null);
+    }
+  }, []);
 
   useEffect(() => {
     const audio = new Audio();
@@ -578,11 +599,11 @@ export function useAudioPlayer({
         setIsPlaying(false);
         setSleepTimerMinState(0);
         setSleepEndsAt(null);
-        onNotify(TA.toasts.sleepDone, 'info');
+        onNotifyRef.current(TA.toasts.sleepDone, 'info');
       }
     }, 5000);
     return () => window.clearInterval(interval);
-  }, [sleepEndsAt, onNotify]);
+  }, [sleepEndsAt]);
 
   useEffect(() => {
     if (!('mediaSession' in navigator) || !currentSong) return;

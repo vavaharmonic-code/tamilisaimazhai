@@ -728,18 +728,25 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         className="flex items-center justify-between gap-2 pt-1.5 border-t shrink-0"
                         style={{ borderColor: theme.phoneBorder }}
                       >
-                        <div className="flex items-center gap-1 flex-1 max-w-[100px]">
+                        <div
+                          className="flex items-center gap-1.5 flex-1 max-w-[116px] touch-none"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onTouchStart={(e) => e.stopPropagation()}
+                        >
                           <button
                             type="button"
-                            onClick={onToggleMute}
-                            className="p-0.5 cursor-pointer"
-                            style={{ color: theme.phoneMuted }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleMute();
+                            }}
+                            className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 cursor-pointer"
+                            style={{ color: isMuted || volume === 0 ? theme.accent : theme.phoneMuted }}
                             aria-label="ஒலி அளவு"
                           >
                             {isMuted || volume === 0 ? (
-                              <VolumeX className="w-3 h-3" />
+                              <VolumeX className="w-3.5 h-3.5" />
                             ) : (
-                              <Volume2 className="w-3 h-3" />
+                              <Volume2 className="w-3.5 h-3.5" />
                             )}
                           </button>
                           <input
@@ -749,7 +756,9 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                             step={0.02}
                             value={isMuted ? 0 : volume}
                             onChange={(e) => onVolumeChange(Number(e.target.value))}
-                            className="isai-range w-full touch-none"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
+                            className="isai-range w-full h-[5px] rounded-full touch-none"
                             style={{
                               background: `linear-gradient(to right, ${theme.accent} ${
                                 (isMuted ? 0 : volume) * 100
