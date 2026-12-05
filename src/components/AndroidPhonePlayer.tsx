@@ -164,11 +164,8 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   const [browseFilter, setBrowseFilter] = useState<'all' | 'offline' | 'favorites'>('all');
   const [showEq, setShowEq] = useState(false);
 
-  // Live local clock ticking every second
   const [clockLabel, setClockLabel] = useState<string>(getFormattedLiveTime);
-  // Live network connection type (Wi-Fi / 4G / 3G / Offline)
   const [networkLabel, setNetworkLabel] = useState<string>(() => readNetworkLabel(isOnline));
-  // Live battery percentage & charging status via Battery Status API
   const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
   const [batteryCharging, setBatteryCharging] = useState<boolean>(false);
 
@@ -273,43 +270,42 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   return (
     <section
       aria-label="தமிழ் மொபைல் இசை பிளேயர்"
-      className="relative rounded-[30px] py-6 sm:py-8 px-4 sm:px-6 overflow-hidden flex items-center justify-center shadow-2xl"
+      className="relative shrink-0 rounded-[24px] py-2.5 sm:py-3.5 px-3 sm:px-5 overflow-hidden flex items-center justify-center shadow-xl overscroll-none"
       style={{
         background: theme.stageGradient,
       }}
     >
-      {/* Centered Android Phone Hardware Frame */}
-      <div className="relative mx-auto w-full max-w-[336px] flex flex-col items-center justify-center">
+      {/* Compact Centered Android Phone Hardware Frame */}
+      <div className="relative mx-auto w-full max-w-[292px] sm:max-w-[310px] flex flex-col items-center justify-center">
         {/* Hardware Side Keys */}
         <div
           aria-hidden="true"
-          className="hidden sm:block absolute -right-[3px] top-[116px] w-[3px] h-[46px] rounded-r-sm bg-[#1b201c]"
+          className="hidden sm:block absolute -right-[3px] top-[92px] w-[3px] h-[38px] rounded-r-sm bg-[#1b201c]"
         />
         <div
           aria-hidden="true"
-          className="hidden sm:block absolute -right-[3px] top-[178px] w-[3px] h-[28px] rounded-r-sm bg-[#1b201c]"
+          className="hidden sm:block absolute -right-[3px] top-[142px] w-[3px] h-[22px] rounded-r-sm bg-[#1b201c]"
         />
 
-        {/* Android Outer Bezel — Clean Symmetrical Rounded Frame */}
+        {/* Android Outer Bezel */}
         <div
-          className="relative w-full rounded-[38px] p-[7px] shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+          className="relative w-full rounded-[32px] p-[6px] shadow-[0_18px_45px_rgba(0,0,0,0.45)]"
           style={{
             backgroundColor: '#101311',
             border: '1px solid rgba(255,255,255,0.12)',
           }}
         >
-          {/* Android Screen */}
+          {/* Compact Responsive Android Screen — Stays Sticky While Song List Scrolls */}
           <div
-            className="rounded-[31px] overflow-hidden flex flex-col"
+            className="rounded-[26px] overflow-hidden flex flex-col"
             style={{
               backgroundColor: theme.phoneBg,
               color: theme.phoneText,
-              height: '586px',
+              height: 'clamp(396px, 50dvh, 456px)',
             }}
           >
             {/* Live Android Status Bar with Punch-Hole Camera */}
-            <div className="relative flex items-center justify-between px-5 pt-2.5 pb-1.5 text-[11px] font-medium shrink-0">
-              {/* Live Ticking Local Time */}
+            <div className="relative flex items-center justify-between px-4 pt-2 pb-1 text-[10.5px] font-medium shrink-0 select-none">
               <span
                 className="font-mono-num tracking-tight"
                 style={{ color: theme.phoneText }}
@@ -318,31 +314,28 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                 {clockLabel}
               </span>
 
-              {/* Punch-Hole Front Camera */}
               <div
                 aria-hidden="true"
-                className="absolute left-1/2 -translate-x-1/2 top-2.5 w-[13px] h-[13px] rounded-full bg-[#050605] ring-1 ring-white/10 flex items-center justify-center"
+                className="absolute left-1/2 -translate-x-1/2 top-2 w-[11px] h-[11px] rounded-full bg-[#050605] ring-1 ring-white/10 flex items-center justify-center"
               >
-                <div className="w-[5px] h-[5px] rounded-full bg-[#15201a]" />
+                <div className="w-[4px] h-[4px] rounded-full bg-[#15201a]" />
               </div>
 
-              {/* Live Wi-Fi / Net Connection + Live Battery Charge */}
               <div className="flex items-center gap-1.5" style={{ color: theme.phoneText }}>
                 {isOnline ? (
                   <span
-                    className="inline-flex items-center gap-1"
+                    className="inline-flex items-center gap-0.5"
                     title={`இணையம் இணைக்கப்பட்டது (${networkLabel})`}
                   >
-                    <span className="text-[9.5px] font-mono-num font-semibold opacity-85">
+                    <span className="text-[9px] font-mono-num font-semibold opacity-85">
                       {networkLabel}
                     </span>
-                    <Wifi className="w-3.5 h-3.5" aria-label="இணையம் இணைக்கப்பட்டது" />
+                    <Wifi className="w-3 h-3" aria-label="இணையம் இணைக்கப்பட்டது" />
                   </span>
                 ) : (
-                  <WifiOff className="w-3.5 h-3.5 text-amber-400" aria-label="ஆஃப்லைன்" />
+                  <WifiOff className="w-3 h-3 text-amber-400" aria-label="ஆஃப்லைன்" />
                 )}
 
-                {/* Live Battery Percentage & Dynamic Fill Indicator */}
                 <span
                   className="inline-flex items-center gap-1"
                   title={
@@ -352,17 +345,17 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   }
                 >
                   {batteryLevel !== null && (
-                    <span className="text-[9.5px] font-mono-num font-semibold opacity-90">
+                    <span className="text-[9px] font-mono-num font-semibold opacity-90">
                       {batteryLevel}%
                     </span>
                   )}
                   <span className="relative inline-flex items-center">
                     <span
-                      className="relative w-[20px] h-[11px] rounded-[3px] border p-[1.5px] flex items-center"
+                      className="relative w-[18px] h-[10px] rounded-[2.5px] border p-[1px] flex items-center"
                       style={{ borderColor: theme.phoneText }}
                     >
                       <span
-                        className="h-full rounded-[1.5px] transition-all duration-300"
+                        className="h-full rounded-[1px] transition-all duration-300"
                         style={{
                           width: `${batteryFillPct}%`,
                           backgroundColor: batteryFillColor,
@@ -370,7 +363,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       />
                       {batteryCharging && (
                         <Zap
-                          className="w-2.5 h-2.5 absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 fill-current"
+                          className="w-2 h-2 absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 fill-current"
                           style={{ color: '#050806' }}
                           aria-label="சார்ஜ் ஆகிறது"
                         />
@@ -378,7 +371,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                     </span>
                     <span
                       aria-hidden="true"
-                      className="w-[2px] h-[5px] rounded-r-[1px] ml-[1px] opacity-80"
+                      className="w-[1.5px] h-[4px] rounded-r-[1px] ml-[1px] opacity-80"
                       style={{ backgroundColor: theme.phoneText }}
                     />
                   </span>
@@ -386,9 +379,9 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               </div>
             </div>
 
-            {/* Inner App Bar — Generous height so Tamil diacritics never clip */}
+            {/* Compact Inner App Bar */}
             <div
-              className="flex items-center justify-between px-4 h-12 border-b shrink-0"
+              className="flex items-center justify-between px-3.5 h-9 border-b shrink-0 select-none"
               style={{ borderColor: theme.phoneBorder }}
             >
               <button
@@ -400,18 +393,18 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                     setPhoneTab(phoneTab === 'player' ? 'browse' : 'player');
                   }
                 }}
-                className="w-9 h-9 -ml-1.5 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="w-8 h-8 -ml-1 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 style={{ color: theme.phoneText }}
                 aria-label={phoneTab === 'player' && !showEq ? TA.phoneHeaders.browse : TA.phoneTabs.player}
               >
                 {phoneTab === 'player' && !showEq ? (
-                  <Music2 className="w-4 h-4" style={{ color: theme.accent }} />
+                  <Music2 className="w-3.5 h-3.5" style={{ color: theme.accent }} />
                 ) : (
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-4 h-4" />
                 )}
               </button>
 
-              <span className="text-[12.5px] font-semibold leading-normal py-0.5 truncate max-w-[200px] text-center">
+              <span className="text-[11.5px] font-semibold leading-normal py-0.5 truncate max-w-[185px] text-center">
                 {activeHeaderTitle}
               </span>
 
@@ -421,7 +414,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   setPhoneTab('player');
                   setShowEq((s) => !s);
                 }}
-                className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 relative"
+                className="w-8 h-8 -mr-1 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 relative"
                 style={{
                   color:
                     (showEq && phoneTab === 'player') || (eqEnabled && eqPreset !== 'flat')
@@ -431,7 +424,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                 aria-label={TA.phoneHeaders.eq}
                 title={TA.phoneHeaders.eq}
               >
-                <SlidersHorizontal className="w-4 h-4" />
+                <SlidersHorizontal className="w-3.5 h-3.5" />
                 {eqEnabled && eqPreset !== 'flat' && (
                   <span
                     aria-hidden="true"
@@ -442,33 +435,42 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               </button>
             </div>
 
-            {/* Main Screen Content */}
-            <div className="flex-1 overflow-y-auto isai-scroll px-4 py-3">
+            {/* Main Screen Content — Locked (overflow-hidden + touch-none) in Player/EQ so Mobile Touch Sliders Never Move Player */}
+            <div
+              className={`flex-1 min-h-0 px-3.5 py-2 ${
+                phoneTab === 'player'
+                  ? 'overflow-hidden touch-none overscroll-none select-none'
+                  : 'overflow-y-auto isai-scroll overscroll-contain'
+              }`}
+            >
               {/* TAB 1: NOW PLAYING / EQUALIZER */}
               {phoneTab === 'player' && (
-                <div className="flex flex-col h-full justify-between gap-2.5">
+                <div className="flex flex-col h-full justify-between gap-1.5">
                   {showEq ? (
-                    <div className="flex flex-col gap-3 py-0.5">
+                    <div
+                      className="flex flex-col h-full justify-between gap-2 touch-none overscroll-none select-none"
+                      onTouchMove={(e) => e.stopPropagation()}
+                    >
                       {/* EQ Power Toggle + Reset Bar */}
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={onToggleEqEnabled}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer"
                           style={{
                             backgroundColor: eqEnabled ? theme.accent : theme.phoneSurface,
                             color: eqEnabled ? theme.accentText : theme.phoneMuted,
                             border: `1px solid ${eqEnabled ? theme.accent : theme.phoneBorder}`,
                           }}
                         >
-                          <Power className="w-3.5 h-3.5" />
+                          <Power className="w-3 h-3" />
                           <span>{eqEnabled ? TA.player.eqOn : TA.player.eqOff}</span>
                         </button>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                           {eqPreset === 'custom' && eqEnabled && (
                             <span
-                              className="text-[10.5px] font-semibold"
+                              className="text-[10px] font-semibold"
                               style={{ color: theme.accent }}
                             >
                               {TA.player.eqCustom}
@@ -477,7 +479,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                           <button
                             type="button"
                             onClick={onResetEq}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer border"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-medium cursor-pointer border"
                             style={{
                               backgroundColor: theme.phoneSurface,
                               borderColor: theme.phoneBorder,
@@ -491,7 +493,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       </div>
 
                       {/* EQ Presets Grid */}
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <div className="grid grid-cols-3 gap-1 shrink-0">
                         {EQ_PRESETS.map((preset) => {
                           const active = eqEnabled && eqPreset === preset.id;
                           return (
@@ -499,7 +501,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                               key={preset.id}
                               type="button"
                               onClick={() => onApplyEqPreset(preset.id)}
-                              className="py-2 px-1.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer truncate leading-normal"
+                              className="py-1.5 px-1 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer truncate leading-normal"
                               style={{
                                 backgroundColor: active ? theme.accent : theme.phoneSurface,
                                 color: active ? theme.accentText : theme.phoneText,
@@ -511,9 +513,9 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         })}
                       </div>
 
-                      {/* 5-Band Web Audio Biquad Filter Sliders */}
+                      {/* 5-Band Web Audio Biquad Filter Sliders (Touch-Locked) */}
                       <div
-                        className={`rounded-2xl p-3.5 border transition-opacity ${
+                        className={`flex-1 min-h-[126px] rounded-2xl px-2.5 py-2 border transition-opacity touch-none overscroll-none flex items-center ${
                           eqEnabled ? 'opacity-100' : 'opacity-45'
                         }`}
                         style={{
@@ -521,16 +523,19 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                           borderColor: theme.phoneBorder,
                         }}
                       >
-                        <div className="grid grid-cols-5 gap-2 items-end h-[176px]">
+                        <div className="grid grid-cols-5 gap-1 items-center w-full h-full">
                           {EQ_LABELS.map((label, idx) => (
-                            <div key={label} className="flex flex-col items-center h-full justify-between">
+                            <div
+                              key={label}
+                              className="flex flex-col items-center justify-between h-full py-0.5 touch-none"
+                            >
                               <span
-                                className="text-[10px] font-mono-num font-semibold"
+                                className="text-[9.5px] font-mono-num font-semibold"
                                 style={{ color: eqEnabled ? theme.accent : theme.phoneMuted }}
                               >
-                                {eqGains[idx] > 0 ? `+${eqGains[idx]}` : eqGains[idx]}dB
+                                {eqGains[idx] > 0 ? `+${eqGains[idx]}` : eqGains[idx]}
                               </span>
-                              <div className="h-[116px] flex items-center justify-center">
+                              <div className="h-[88px] w-full flex items-center justify-center touch-none">
                                 <input
                                   type="range"
                                   min={-12}
@@ -538,7 +543,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                                   step={1}
                                   value={eqGains[idx]}
                                   onChange={(e) => onSetEqBand(idx, Number(e.target.value))}
-                                  className="isai-range w-[104px] -rotate-90"
+                                  className="isai-range w-[82px] -rotate-90 touch-none"
                                   style={{
                                     background: `linear-gradient(to right, ${theme.accent} ${
                                       ((eqGains[idx] + 12) / 24) * 100
@@ -550,7 +555,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                                 />
                               </div>
                               <span
-                                className="text-[10px] font-mono-num"
+                                className="text-[9px] font-mono-num"
                                 style={{ color: theme.phoneMuted }}
                               >
                                 {label}
@@ -563,7 +568,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowEq(false)}
-                        className="w-full py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+                        className="w-full py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer shrink-0"
                         style={{
                           backgroundColor: theme.phoneSurface,
                           color: theme.phoneText,
@@ -575,8 +580,8 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                     </div>
                   ) : (
                     <>
-                      {/* Album Artwork & Live Web Audio Visualizer */}
-                      <div className="relative w-full aspect-[1/0.86] rounded-2xl overflow-hidden shadow-md shrink-0">
+                      {/* Compact Album Artwork & Live Web Audio Visualizer */}
+                      <div className="relative w-full flex-1 min-h-[104px] max-h-[146px] rounded-xl overflow-hidden shadow-md">
                         <img
                           src={currentSong?.coverArt || ARTWORK_ASSETS.melody}
                           alt={currentSong ? currentSong.title : TA.player.selectSong}
@@ -587,7 +592,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
 
                         <div
                           aria-hidden="true"
-                          className="absolute bottom-2.5 left-3 right-3 flex items-end justify-between gap-[3px] h-8"
+                          className="absolute bottom-2 left-2.5 right-2.5 flex items-end justify-between gap-[2.5px] h-6"
                         >
                           {spectrumBars.map((heightPct, i) => (
                             <div
@@ -604,13 +609,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       </div>
 
                       {/* Song Title & Clean Unboxed Metadata */}
-                      <div className="flex items-start justify-between gap-2 pt-0.5">
+                      <div className="flex items-center justify-between gap-2 shrink-0">
                         <div className="min-w-0 flex-1">
-                          <h2 className="font-display text-[16px] font-bold truncate leading-snug">
+                          <h2 className="font-display text-[14px] font-bold truncate leading-snug">
                             {currentSong ? currentSong.title : TA.player.selectSong}
                           </h2>
                           <p
-                            className="text-[11.5px] truncate mt-0.5"
+                            className="text-[10.5px] truncate"
                             style={{ color: theme.phoneMuted }}
                           >
                             {currentSong
@@ -625,11 +630,11 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                           <button
                             type="button"
                             onClick={() => onToggleFavorite(currentSong.id)}
-                            className="w-10 h-10 -mr-1.5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-90"
+                            className="w-8 h-8 -mr-1 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-90"
                             aria-label="பிடித்தவை"
                           >
                             <Heart
-                              className="w-[18px] h-[18px]"
+                              className="w-4 h-4"
                               style={{
                                 color: currentSong.favorite ? theme.accent : theme.phoneMuted,
                                 fill: currentSong.favorite ? theme.accent : 'none',
@@ -640,7 +645,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       </div>
 
                       {/* Seek Scrubber */}
-                      <div>
+                      <div className="shrink-0">
                         <input
                           type="range"
                           min={0}
@@ -649,14 +654,14 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                           value={Math.min(currentTime, duration || 100)}
                           onChange={(e) => onSeek(Number(e.target.value))}
                           disabled={!currentSong}
-                          className="isai-range w-full"
+                          className="isai-range w-full touch-none"
                           style={{
                             background: `linear-gradient(to right, ${theme.accent} ${progressRatio}%, ${theme.phoneBorder} ${progressRatio}%)`,
                           }}
                           aria-label="பாடல் நேரம்"
                         />
                         <div
-                          className="flex items-center justify-between text-[11px] font-mono-num mt-1"
+                          className="flex items-center justify-between text-[10px] font-mono-num mt-0.5"
                           style={{ color: theme.phoneMuted }}
                         >
                           <span>{formatTime(currentTime)}</span>
@@ -667,31 +672,31 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       </div>
 
                       {/* Transport Controls */}
-                      <div className="flex items-center justify-between px-1">
+                      <div className="flex items-center justify-between px-0.5 shrink-0">
                         <button
                           type="button"
                           onClick={onToggleShuffle}
-                          className="w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors"
+                          className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors"
                           style={{ color: shuffle ? theme.accent : theme.phoneMuted }}
                           aria-label="கலக்கி இசை"
                         >
-                          <Shuffle className="w-4 h-4" />
+                          <Shuffle className="w-3.5 h-3.5" />
                         </button>
 
                         <button
                           type="button"
                           onClick={onPrev}
-                          className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer transition-transform active:scale-90"
+                          className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-transform active:scale-90"
                           style={{ color: theme.phoneText }}
                           aria-label="முந்தைய பாடல்"
                         >
-                          <SkipBack className="w-5 h-5 fill-current" />
+                          <SkipBack className="w-4 h-4 fill-current" />
                         </button>
 
                         <button
                           type="button"
                           onClick={onTogglePlayPause}
-                          className="w-14 h-14 rounded-full flex items-center justify-center shadow-lg cursor-pointer transition-transform active:scale-95"
+                          className="w-11 h-11 rounded-full flex items-center justify-center shadow-lg cursor-pointer transition-transform active:scale-95"
                           style={{
                             backgroundColor: theme.accent,
                             color: theme.accentText,
@@ -699,56 +704,56 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                           aria-label={isPlaying ? 'நிறுத்து' : 'இசை'}
                         >
                           {isBuffering ? (
-                            <Loader2 className="w-6 h-6 animate-spin" />
+                            <Loader2 className="w-5 h-5 animate-spin" />
                           ) : isPlaying ? (
-                            <Pause className="w-6 h-6 fill-current" />
+                            <Pause className="w-5 h-5 fill-current" />
                           ) : (
-                            <Play className="w-6 h-6 fill-current ml-0.5" />
+                            <Play className="w-5 h-5 fill-current ml-0.5" />
                           )}
                         </button>
 
                         <button
                           type="button"
                           onClick={onNext}
-                          className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer transition-transform active:scale-90"
+                          className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-transform active:scale-90"
                           style={{ color: theme.phoneText }}
                           aria-label="அடுத்த பாடல்"
                         >
-                          <SkipForward className="w-5 h-5 fill-current" />
+                          <SkipForward className="w-4 h-4 fill-current" />
                         </button>
 
                         <button
                           type="button"
                           onClick={onCycleRepeat}
-                          className="w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors"
+                          className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors"
                           style={{ color: repeatMode !== 'off' ? theme.accent : theme.phoneMuted }}
                           aria-label="மீண்டும் இசை"
                         >
                           {repeatMode === 'one' ? (
-                            <Repeat1 className="w-4 h-4" />
+                            <Repeat1 className="w-3.5 h-3.5" />
                           ) : (
-                            <Repeat className="w-4 h-4" />
+                            <Repeat className="w-3.5 h-3.5" />
                           )}
                         </button>
                       </div>
 
-                      {/* Utility Controls: Volume, Speed, Sleep Timer, Offline Cache */}
+                      {/* Utility Controls: Volume, Speed, Sleep Timer, Download */}
                       <div
-                        className="flex items-center justify-between gap-2 pt-2 border-t"
+                        className="flex items-center justify-between gap-2 pt-1.5 border-t shrink-0"
                         style={{ borderColor: theme.phoneBorder }}
                       >
-                        <div className="flex items-center gap-1.5 flex-1 max-w-[112px]">
+                        <div className="flex items-center gap-1 flex-1 max-w-[100px]">
                           <button
                             type="button"
                             onClick={onToggleMute}
-                            className="p-1 cursor-pointer"
+                            className="p-0.5 cursor-pointer"
                             style={{ color: theme.phoneMuted }}
                             aria-label="ஒலி அளவு"
                           >
                             {isMuted || volume === 0 ? (
-                              <VolumeX className="w-3.5 h-3.5" />
+                              <VolumeX className="w-3 h-3" />
                             ) : (
-                              <Volume2 className="w-3.5 h-3.5" />
+                              <Volume2 className="w-3 h-3" />
                             )}
                           </button>
                           <input
@@ -758,7 +763,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                             step={0.02}
                             value={isMuted ? 0 : volume}
                             onChange={(e) => onVolumeChange(Number(e.target.value))}
-                            className="isai-range w-full"
+                            className="isai-range w-full touch-none"
                             style={{
                               background: `linear-gradient(to right, ${theme.accent} ${
                                 (isMuted ? 0 : volume) * 100
@@ -772,7 +777,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                           <button
                             type="button"
                             onClick={onCycleRate}
-                            className="px-2 py-1 rounded-md text-[10.5px] font-mono-num font-medium cursor-pointer"
+                            className="px-1.5 py-0.5 rounded-md text-[10px] font-mono-num font-medium cursor-pointer"
                             style={{
                               backgroundColor: theme.phoneSurface,
                               color: playbackRate !== 1 ? theme.accent : theme.phoneMuted,
@@ -785,14 +790,14 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                           <button
                             type="button"
                             onClick={onCycleSleepTimer}
-                            className="px-2 py-1 rounded-md text-[10.5px] font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            className="px-1.5 py-0.5 rounded-md text-[10px] font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
                             style={{
                               backgroundColor: theme.phoneSurface,
                               color: sleepTimerMin > 0 ? theme.accent : theme.phoneMuted,
                             }}
                             title="தூக்க நேரம்காட்டி"
                           >
-                            <Clock className="w-3 h-3" />
+                            <Clock className="w-2.5 h-2.5" />
                             <span>
                               {sleepTimerMin > 0
                                 ? TA.player.sleepMin(sleepTimerMin)
@@ -805,7 +810,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                               type="button"
                               onClick={() => onCacheOffline(currentSong)}
                               disabled={activeDownloadPct !== undefined}
-                              className="px-2 py-1 rounded-md text-[10.5px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                              className="px-1.5 py-0.5 rounded-md text-[10px] font-medium inline-flex items-center gap-0.5 cursor-pointer"
                               style={{
                                 backgroundColor: currentSong.isOfflineCached
                                   ? theme.accent
@@ -823,9 +828,9 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                               {activeDownloadPct !== undefined ? (
                                 <span className="font-mono-num">{activeDownloadPct}%</span>
                               ) : currentSong.isOfflineCached ? (
-                                <Check className="w-3.5 h-3.5" />
+                                <Check className="w-3 h-3" />
                               ) : (
-                                <Download className="w-3.5 h-3.5" />
+                                <Download className="w-3 h-3" />
                               )}
                             </button>
                           )}
@@ -838,9 +843,9 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
 
               {/* TAB 2: QUICK SONG BROWSE INSIDE PHONE */}
               {phoneTab === 'browse' && (
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2">
                   <div
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl border"
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border"
                     style={{
                       backgroundColor: theme.phoneSurface,
                       borderColor: theme.phoneBorder,
@@ -858,13 +863,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   </div>
 
                   <div
-                    className="grid grid-cols-3 gap-1 p-1 rounded-xl"
+                    className="grid grid-cols-3 gap-1 p-0.5 rounded-xl"
                     style={{ backgroundColor: theme.phoneSurface }}
                   >
                     {(
                       [
                         { id: 'all', label: TA.filters.all },
-                        { id: 'offline', label: TA.filters.offline },
+                        { id: 'offline', label: TA.phoneTabs.offline },
                         { id: 'favorites', label: TA.filters.favorites },
                       ] as const
                     ).map((tab) => (
@@ -872,7 +877,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => setBrowseFilter(tab.id)}
-                        className="py-1.5 text-[10.5px] font-semibold rounded-lg transition-colors cursor-pointer truncate"
+                        className="py-1 text-[10px] font-semibold rounded-lg transition-colors cursor-pointer truncate"
                         style={{
                           backgroundColor: browseFilter === tab.id ? theme.accent : 'transparent',
                           color: browseFilter === tab.id ? theme.accentText : theme.phoneMuted,
@@ -884,7 +889,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   </div>
 
                   {phoneFilteredSongs.length === 0 ? (
-                    <div className="py-12 text-center">
+                    <div className="py-8 text-center">
                       <p className="text-xs font-medium" style={{ color: theme.phoneMuted }}>
                         {TA.player.noSearchMatch}
                       </p>
@@ -909,24 +914,24 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                               );
                               setPhoneTab('player');
                             }}
-                            className="w-full flex items-center gap-2.5 py-2.5 text-left transition-colors cursor-pointer min-h-[54px]"
+                            className="w-full flex items-center gap-2 py-2 text-left transition-colors cursor-pointer min-h-[46px]"
                             style={{ borderColor: theme.phoneBorder }}
                           >
                             <img
                               src={song.coverArt}
                               alt=""
                               referrerPolicy="no-referrer"
-                              className="w-10 h-10 rounded-lg object-cover shrink-0"
+                              className="w-9 h-9 rounded-lg object-cover shrink-0"
                             />
                             <div className="min-w-0 flex-1">
                               <p
-                                className="text-[12px] font-semibold truncate"
+                                className="text-[11.5px] font-semibold truncate"
                                 style={{ color: active ? theme.accent : theme.phoneText }}
                               >
                                 {song.title}
                               </p>
                               <p
-                                className="text-[10.5px] truncate"
+                                className="text-[10px] truncate"
                                 style={{ color: theme.phoneMuted }}
                               >
                                 {song.movie} · {song.composer}
@@ -936,7 +941,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                               <Check
                                 className="w-3.5 h-3.5 shrink-0"
                                 style={{ color: theme.accent }}
-                                aria-label={TA.songList.offlineReady}
+                                aria-label={TA.phoneTabs.offline}
                               />
                             )}
                           </button>
@@ -949,24 +954,24 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
 
               {/* TAB 3: PLAYLISTS INSIDE PHONE */}
               {phoneTab === 'playlists' && (
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2">
                   <button
                     type="button"
                     onClick={onOpenCreatePlaylist}
-                    className="w-full py-2.5 px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full py-2 px-3 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     style={{
                       backgroundColor: theme.accent,
                       color: theme.accentText,
                     }}
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-3.5 h-3.5" />
                     <span>{TA.playlistModal.newPlaylist}</span>
                   </button>
 
                   {playlists.length === 0 ? (
-                    <div className="py-10 text-center px-3">
+                    <div className="py-8 text-center px-3">
                       <p className="text-xs font-semibold">{TA.player.noPlaylistsYet}</p>
-                      <p className="text-[11px] mt-1 leading-relaxed" style={{ color: theme.phoneMuted }}>
+                      <p className="text-[10.5px] mt-1 leading-relaxed" style={{ color: theme.phoneMuted }}>
                         {TA.player.noPlaylistsSub}
                       </p>
                     </div>
@@ -974,7 +979,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                     playlists.map((pl) => (
                       <div
                         key={pl.id}
-                        className="flex items-center gap-2.5 p-2.5 rounded-xl border"
+                        className="flex items-center gap-2 p-2 rounded-xl border"
                         style={{
                           backgroundColor: theme.phoneSurface,
                           borderColor: theme.phoneBorder,
@@ -984,18 +989,18 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                           src={pl.coverArt}
                           alt={pl.name}
                           referrerPolicy="no-referrer"
-                          className="w-11 h-11 rounded-lg object-cover shrink-0"
+                          className="w-10 h-10 rounded-lg object-cover shrink-0"
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="text-[12.5px] font-semibold truncate">{pl.name}</p>
-                          <p className="text-[11px] font-mono-num" style={{ color: theme.phoneMuted }}>
+                          <p className="text-[12px] font-semibold truncate">{pl.name}</p>
+                          <p className="text-[10px] font-mono-num" style={{ color: theme.phoneMuted }}>
                             {pl.songIds.length} {TA.player.tracksUnit}
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => onRequestDeletePlaylist(pl)}
-                          className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
+                          className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
                           style={{ color: theme.phoneMuted }}
                           aria-label={TA.playlistModal.deleteBtn}
                         >
@@ -1010,14 +1015,14 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                               setPhoneTab('player');
                             }
                           }}
-                          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+                          className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
                           style={{
                             backgroundColor: theme.accent,
                             color: theme.accentText,
                           }}
                           aria-label={TA.playlistModal.playPlaylist}
                         >
-                          <Play className="w-4 h-4 fill-current ml-0.5" />
+                          <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                         </button>
                       </div>
                     ))
@@ -1025,11 +1030,11 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                 </div>
               )}
 
-              {/* TAB 4: OFFLINE VAULT INSIDE PHONE */}
+              {/* TAB 4: DOWNLOADS (பதிவிறக்கம்) INSIDE PHONE */}
               {phoneTab === 'offline' && (
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-2.5">
                   <div
-                    className="rounded-2xl p-3.5 border"
+                    className="rounded-xl p-3 border"
                     style={{
                       backgroundColor: theme.phoneSurface,
                       borderColor: theme.phoneBorder,
@@ -1037,10 +1042,10 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <p className="text-[11px]" style={{ color: theme.phoneMuted }}>
-                          {TA.player.offlineStorage}
+                        <p className="text-[10.5px]" style={{ color: theme.phoneMuted }}>
+                          {TA.phoneTabs.offline}
                         </p>
-                        <p className="text-base font-display font-bold font-mono-num mt-0.5">
+                        <p className="text-sm font-display font-bold font-mono-num mt-0.5">
                           {offlineSongs.length} · {formatBytes(offlineBytes)}
                         </p>
                       </div>
@@ -1056,7 +1061,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                             setPhoneTab('player');
                           }
                         }}
-                        className="px-3 py-2 rounded-xl text-[11px] font-semibold cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                        className="px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold cursor-pointer disabled:opacity-40 whitespace-nowrap"
                         style={{
                           backgroundColor: theme.accent,
                           color: theme.accentText,
@@ -1068,8 +1073,8 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   </div>
 
                   {offlineSongs.length === 0 ? (
-                    <div className="py-10 text-center px-2">
-                      <p className="text-xs leading-relaxed" style={{ color: theme.phoneMuted }}>
+                    <div className="py-8 text-center px-2">
+                      <p className="text-[11px] leading-relaxed" style={{ color: theme.phoneMuted }}>
                         {TA.player.noOfflineYet}
                       </p>
                     </div>
@@ -1086,18 +1091,18 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                             );
                             setPhoneTab('player');
                           }}
-                          className="w-full flex items-center gap-2.5 py-2.5 text-left cursor-pointer min-h-[52px]"
+                          className="w-full flex items-center gap-2 py-2 text-left cursor-pointer min-h-[46px]"
                           style={{ borderColor: theme.phoneBorder }}
                         >
                           <img
                             src={song.coverArt}
                             alt=""
                             referrerPolicy="no-referrer"
-                            className="w-9 h-9 rounded-lg object-cover shrink-0"
+                            className="w-8 h-8 rounded-lg object-cover shrink-0"
                           />
                           <div className="min-w-0 flex-1">
                             <p
-                              className="text-[12px] font-semibold truncate"
+                              className="text-[11.5px] font-semibold truncate"
                               style={{
                                 color:
                                   currentSong?.id === song.id ? theme.accent : theme.phoneText,
@@ -1105,7 +1110,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                             >
                               {song.title}
                             </p>
-                            <p className="text-[10.5px] truncate" style={{ color: theme.phoneMuted }}>
+                            <p className="text-[10px] truncate" style={{ color: theme.phoneMuted }}>
                               {song.movie} · {formatBytes(song.sizeBytes)}
                             </p>
                           </div>
@@ -1117,10 +1122,10 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               )}
             </div>
 
-            {/* Android Bottom Navigation Bar (4 Tamil Tabs) */}
+            {/* Android Bottom Navigation Bar (4 Tamil Tabs — 4th tab: பதிவிறக்கம்) */}
             <nav
               aria-label="மொபைல் தாவல்கள்"
-              className="grid grid-cols-4 border-t shrink-0 pt-1 pb-2"
+              className="grid grid-cols-4 border-t shrink-0 pt-1 pb-1 select-none"
               style={{
                 backgroundColor: theme.phoneBg,
                 borderColor: theme.phoneBorder,
@@ -1143,11 +1148,11 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       setPhoneTab(id);
                       if (id !== 'player') setShowEq(false);
                     }}
-                    className="flex flex-col items-center justify-center min-h-[46px] gap-0.5 cursor-pointer transition-colors px-1"
+                    className="flex flex-col items-center justify-center min-h-[40px] gap-0.5 cursor-pointer transition-colors px-0.5"
                     style={{ color: active ? theme.accent : theme.phoneMuted }}
                   >
-                    <Icon className="w-[18px] h-[18px]" />
-                    <span className="text-[10px] font-semibold tracking-tight truncate max-w-full">
+                    <Icon className="w-4 h-4" />
+                    <span className="text-[9px] font-semibold tracking-tight leading-normal truncate max-w-full">
                       {label}
                     </span>
                   </button>
@@ -1156,10 +1161,10 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             </nav>
 
             {/* Android Gesture Handle */}
-            <div className="flex justify-center pb-1.5 pt-0.5 shrink-0">
+            <div className="flex justify-center pb-1 pt-0.5 shrink-0">
               <div
                 aria-hidden="true"
-                className="w-24 h-[4px] rounded-full opacity-35"
+                className="w-20 h-[3.5px] rounded-full opacity-35"
                 style={{ backgroundColor: theme.phoneText }}
               />
             </div>

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { AndroidPhonePlayer } from './components/AndroidPhonePlayer';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { SongListSection } from './components/SongListSection';
 import {
   CreatePlaylistModal,
@@ -64,7 +65,7 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3500);
   }, []);
 
-  // Sync dark/light mode CSS variables
+  // Sync dark/light mode CSS variables & mobile PWA theme-color
   useEffect(() => {
     localStorage.setItem('isaidrive_theme', themeId);
     const root = document.documentElement;
@@ -72,6 +73,10 @@ export default function App() {
     root.style.setProperty('--app-bg', theme.appBg);
     root.style.setProperty('--app-text', theme.textPrimary);
     root.style.setProperty('--accent-primary', theme.accent);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme.appBg);
+    }
   }, [themeId, theme]);
 
   useEffect(() => {
@@ -417,10 +422,12 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen transition-colors duration-200 pb-12"
+      className="h-[100dvh] w-full overflow-hidden overscroll-none flex flex-col transition-colors duration-200"
       style={{
         backgroundColor: theme.appBg,
         color: theme.textPrimary,
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
       }}
     >
       {/* Hidden Local MP3 File Input */}
@@ -436,30 +443,33 @@ export default function App() {
         }}
       />
 
-      {/* Minimal Top Bar — Brand + Theme Switcher Only (No Sign-In Required) */}
+      {/* Minimal Full-Screen Top Bar — Brand + Install/Fullscreen + Theme Switcher */}
       <header
-        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        className="shrink-0 z-30 border-b backdrop-blur-md"
         style={{
           backgroundColor: theme.isDark ? `${theme.appBg}EB` : `${theme.surface}EB`,
           borderColor: theme.border,
         }}
       >
-        <div className="max-w-[500px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-[500px] mx-auto px-3.5 h-12 flex items-center justify-between gap-2">
           <span
-            className="font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0"
+            className="font-display text-[17px] font-bold tracking-tight whitespace-nowrap shrink-0"
             style={{ color: theme.textPrimary }}
           >
             {TA.brandFirst}
             <span style={{ color: theme.accent }}>{TA.brandSecond}</span>
           </span>
 
-          <ThemePicker activeTheme={theme} onSelectTheme={setThemeId} />
+          <div className="flex items-center gap-1.5">
+            <PWAInstallButton theme={theme} />
+            <ThemePicker activeTheme={theme} onSelectTheme={setThemeId} />
+          </div>
         </div>
       </header>
 
-      {/* Centered Focused Mobile Showcase + Bottom Song List (No Right Panel) */}
-      <main className="max-w-[500px] mx-auto px-3.5 sm:px-4 pt-5 flex flex-col gap-5">
-        {/* 1. Iconic Green-Gradient Card with Interactive Android Phone MP3 Player */}
+      {/* Full-Screen Sticky Player + Independently Scrolling Song List */}
+      <main className="flex-1 min-h-0 w-full max-w-[500px] mx-auto px-2.5 sm:px-4 pt-2.5 pb-2.5 flex flex-col gap-2.5 overflow-hidden">
+        {/* 1. Compact Green-Gradient Mobile Player — Always Pinned on Screen */}
         <AndroidPhonePlayer
           theme={theme}
           songs={songs}
@@ -513,7 +523,7 @@ export default function App() {
           onRequestDeletePlaylist={(pl) => setDeletePlaylistTarget(pl)}
         />
 
-        {/* 2. Complete Tamil MP3 Song List Immediately Below the Mobile Player */}
+        {/* 2. Clean Tamil MP3 Song List — Scrolls Independently Below Pinned Player */}
         <SongListSection
           theme={theme}
           songs={songs}
@@ -532,7 +542,6 @@ export default function App() {
           onOpenCreatePlaylist={() => setCreatePlaylistOpen(true)}
           onOpenTagModal={(song) => setEditingSong(song)}
           onRefreshDrive={() => void loadPublicDriveCatalog(true)}
-          onTriggerLocalUpload={() => localFileInputRef.current?.click()}
         />
       </main>
 

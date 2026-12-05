@@ -1,17 +1,17 @@
 export const TA = {
   brandFirst: 'இசை ',
-  brandSecond: 'மாலை',
+  brandSecond: 'மழை',
   phoneHeaders: {
     eq: 'ஒலி சமநிலை (EQ)',
     browse: 'பாடல் பட்டியல்',
     playlists: 'விருப்பப் பட்டியல்',
-    offline: 'ஆஃப்லைன் தொகுப்பு',
+    offline: 'பதிவிறக்கம்',
   },
   phoneTabs: {
     player: 'இசை',
     browse: 'பாடல்கள்',
     playlists: 'பட்டியல்',
-    offline: 'ஆஃப்லைன்',
+    offline: 'பதிவிறக்கம்',
   },
   player: {
     selectSong: 'தமிழ் பாடலைத் தேர்ந்தெடுக்கவும்',
@@ -93,6 +93,15 @@ export const TA = {
     headerTitle: 'இருள் & பச்சை வண்ணத் தீம்கள்',
     dark: 'இருள்',
     light: 'ஒளி',
+  },
+  pwa: {
+    installBtn: 'நிறுவு',
+    fullscreenEnter: 'முழுத்திரை',
+    fullscreenExit: 'வெளியேறு',
+    iosTitle: 'முகப்புத் திரையில் சேர்',
+    iosStep1: '1. கீழே உள்ள Share (பகிர்) பொத்தானை அழுத்தவும்.',
+    iosStep2: '2. "Add to Home Screen" என்பதைத் தேர்ந்தெடுக்கவும்.',
+    close: 'மூடு',
   },
   toasts: {
     loadedDrive: (count: number) => `${count} தமிழ் பாடல்கள் உடனே ஏற்றப்பட்டன.`,
