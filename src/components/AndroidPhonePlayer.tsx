@@ -1191,11 +1191,8 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                 className="w-14 h-14 sm:w-[68px] sm:h-[68px] rounded-full transition-transform duration-150 group-active:scale-95 shadow-md block"
                 style={{
                   backgroundColor: 'rgba(6, 12, 8, 0.24)',
-                  border: active
-                    ? '2.5px solid #ffffff'
-                    : '2px solid rgba(255, 255, 255, 0.45)',
                   boxShadow: active
-                    ? '0 0 0 3px rgba(255, 255, 255, 0.22), 0 8px 18px rgba(0, 0, 0, 0.28)'
+                    ? '0 0 0 3px rgba(255, 255, 255, 0.35), 0 8px 18px rgba(0, 0, 0, 0.28)'
                     : '0 6px 14px rgba(0, 0, 0, 0.2)',
                 }}
               />
