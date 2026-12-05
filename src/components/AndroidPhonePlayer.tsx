@@ -264,38 +264,38 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   return (
     <section
       aria-label="தமிழ் மொபைல் இசை பிளேயர்"
-      className="relative shrink-0 rounded-[24px] py-2 sm:py-3 px-3 sm:px-4 overflow-hidden flex items-center justify-center shadow-xl overscroll-none"
+      className="relative shrink-0 rounded-[24px] py-4 sm:py-6 px-3 sm:px-5 overflow-hidden flex items-center justify-center shadow-xl overscroll-none"
       style={{
         background: theme.stageGradient,
       }}
     >
-      {/* Proportionally Slimmer & Taller Centered Android Phone Frame */}
-      <div className="relative mx-auto w-full max-w-[274px] sm:max-w-[288px] flex flex-col items-center justify-center">
+      {/* Proportionally Compact Centered Android Phone Frame with Breathing Space */}
+      <div className="relative mx-auto w-full max-w-[252px] sm:max-w-[266px] flex flex-col items-center justify-center">
         {/* Hardware Side Keys */}
         <div
           aria-hidden="true"
-          className="hidden sm:block absolute -right-[3px] top-[96px] w-[3px] h-[38px] rounded-r-sm bg-[#1b201c]"
+          className="hidden sm:block absolute -right-[3px] top-[88px] w-[3px] h-[34px] rounded-r-sm bg-[#1b201c]"
         />
         <div
           aria-hidden="true"
-          className="hidden sm:block absolute -right-[3px] top-[146px] w-[3px] h-[22px] rounded-r-sm bg-[#1b201c]"
+          className="hidden sm:block absolute -right-[3px] top-[132px] w-[3px] h-[20px] rounded-r-sm bg-[#1b201c]"
         />
 
         {/* Android Outer Bezel */}
         <div
-          className="relative w-full rounded-[30px] p-[5.5px] shadow-[0_18px_45px_rgba(0,0,0,0.45)]"
+          className="relative w-full rounded-[28px] p-[5px] shadow-[0_18px_45px_rgba(0,0,0,0.45)]"
           style={{
             backgroundColor: '#101311',
             border: '1px solid rgba(255,255,255,0.12)',
           }}
         >
-          {/* Taller Responsive Android Screen — Guarantees Full Visibility of Volume Control on Mobile */}
+          {/* Compact Balanced Android Screen — Keeps Volume Control Always Visible */}
           <div
-            className="rounded-[25px] overflow-hidden flex flex-col"
+            className="rounded-[23px] overflow-hidden flex flex-col"
             style={{
               backgroundColor: theme.phoneBg,
               color: theme.phoneText,
-              height: 'clamp(458px, 58dvh, 520px)',
+              height: 'clamp(418px, 52dvh, 468px)',
             }}
           >
             {/* Live Android Status Bar with Punch-Hole Camera */}
@@ -375,7 +375,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
 
             {/* Compact Inner App Bar */}
             <div
-              className="flex items-center justify-between px-3.5 h-9 border-b shrink-0 select-none"
+              className="flex items-center justify-between px-3 h-8 border-b shrink-0 select-none"
               style={{ borderColor: theme.phoneBorder }}
             >
               <button
@@ -436,7 +436,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   e.currentTarget.scrollTop = 0;
                 }
               }}
-              className={`flex-1 min-h-0 px-3 py-2 ${
+              className={`flex-1 min-h-0 px-3 py-1.5 ${
                 phoneTab === 'player'
                   ? 'overflow-hidden touch-none overscroll-none select-none'
                   : 'overflow-y-auto isai-scroll overscroll-contain'
@@ -580,7 +580,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   ) : (
                     <>
                       {/* Flexible Album Artwork & Live Web Audio Visualizer (Absolute Image Prevents Flex Overflow) */}
-                      <div className="relative w-full flex-1 min-h-[84px] max-h-[164px] rounded-xl overflow-hidden shadow-md">
+                      <div className="relative w-full flex-1 min-h-[76px] max-h-[144px] rounded-xl overflow-hidden shadow-md">
                         <img
                           src={currentSong?.coverArt || ARTWORK_ASSETS.melody}
                           alt={currentSong ? currentSong.title : TA.player.selectSong}
@@ -687,7 +687,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         <button
                           type="button"
                           onClick={onTogglePlayPause}
-                          className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg cursor-pointer transition-transform active:scale-95"
+                          className="w-9 h-9 rounded-full flex items-center justify-center shadow-lg cursor-pointer transition-transform active:scale-95"
                           style={{
                             backgroundColor: theme.accent,
                             color: theme.accentText,
@@ -734,7 +734,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         style={{ borderColor: theme.phoneBorder }}
                       >
                         <div
-                          className="flex items-center gap-1.5 flex-1 min-w-[82px] touch-none"
+                          className="flex items-center gap-1 flex-1 min-w-[76px] touch-none"
                           onPointerDown={(e) => e.stopPropagation()}
                           onTouchStart={(e) => e.stopPropagation()}
                         >
@@ -1141,7 +1141,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       setPhoneTab(id);
                       if (id !== 'player') setShowEq(false);
                     }}
-                    className="flex flex-col items-center justify-center min-h-[40px] gap-0.5 cursor-pointer transition-colors px-0.5"
+                    className="flex flex-col items-center justify-center min-h-[38px] gap-0.5 cursor-pointer transition-colors px-0.5"
                     style={{ color: active ? theme.accent : theme.phoneMuted }}
                   >
                     <Icon className="w-4 h-4" />

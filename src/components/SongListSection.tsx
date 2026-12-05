@@ -68,24 +68,18 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
         borderColor: theme.border,
       }}
     >
-      {/* Minimal Header — Title Left + Live Total Song Count Right */}
+      {/* Minimal Header — Live Total Song Count Left-Aligned */}
       <div
-        className="px-3 sm:px-4 py-2.5 border-b shrink-0 flex items-center justify-between gap-2"
+        className="px-3.5 sm:px-4 py-2.5 border-b shrink-0 flex items-center justify-start"
         style={{ borderColor: theme.border }}
       >
         <h2
-          className="min-w-0 flex-1 font-display text-[13.5px] sm:text-[15px] font-bold tracking-tight truncate"
-          style={{ color: theme.textPrimary }}
-        >
-          {TA.songList.heading}
-        </h2>
-        <span
-          className="text-[12px] sm:text-[13px] font-bold font-mono-num whitespace-nowrap shrink-0"
+          className="font-display text-[13.5px] sm:text-[14.5px] font-bold font-mono-num tracking-tight whitespace-nowrap"
           style={{ color: theme.accent }}
           aria-live="polite"
         >
           {songs.length} {TA.songList.countUnit}
-        </span>
+        </h2>
       </div>
 
       {/* Independently Scrolling Song List Area (Player Above Stays Fixed/Sticky) */}
