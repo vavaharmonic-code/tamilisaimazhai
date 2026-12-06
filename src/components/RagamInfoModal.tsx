@@ -616,7 +616,9 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
                   type="button"
                   disabled={!hasExportableVocalSwaras}
                   onClick={() => setShowInstrumentPicker((prev) => !prev)}
-                  className="py-2.5 px-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-45 disabled:cursor-not-allowed"
+                  title={TA.ragam.instrumentBtn}
+                  aria-label={TA.ragam.instrumentBtn}
+                  className="py-2.5 px-2 rounded-xl inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-45 disabled:cursor-not-allowed"
                   style={{
                     backgroundColor: showInstrumentPicker
                       ? `${theme.accent}24`
@@ -624,28 +626,26 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
                     color: showInstrumentPicker ? theme.accent : theme.textPrimary,
                   }}
                 >
-                  <Music className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{TA.ragam.instrumentBtn}</span>
+                  <Music className="w-4 h-4 shrink-0" />
                 </button>
 
                 <button
                   type="button"
                   disabled={!hasExportableVocalSwaras || isExportingMp3}
                   onClick={() => void handleDownloadRingtone()}
-                  className="py-2.5 px-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-45 disabled:cursor-not-allowed"
+                  title={TA.ragam.ringtoneBtn}
+                  aria-label={TA.ragam.ringtoneBtn}
+                  className="py-2.5 px-2 rounded-xl inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-45 disabled:cursor-not-allowed"
                   style={{
                     backgroundColor: theme.surfaceElevated,
                     color: theme.textPrimary,
                   }}
                 >
                   {isExportingMp3 ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                   ) : (
-                    <Bell className="w-3.5 h-3.5 shrink-0" />
+                    <Bell className="w-4 h-4 shrink-0" />
                   )}
-                  <span className="truncate">
-                    {isExportingMp3 ? TA.ragam.exportingRingtone : TA.ragam.ringtoneBtn}
-                  </span>
                 </button>
 
                 <button
