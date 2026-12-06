@@ -1,4 +1,5 @@
 import { CarnaticNotationBar, Song, SongRagamAnalysis, ThemeDefinition } from '../types/music';
+import { formatCarnaticTokenText } from './ragamKnowledge';
 import { formatSongTitle } from './tamilMetadata';
 
 export interface CarnaticSheetExportData {
@@ -62,15 +63,20 @@ function drawWrappedText(
 }
 
 function formatBarString(bar: CarnaticNotationBar, lang: 'en' | 'ta'): string {
-  return bar.tokens
-    .map((t) => {
-      const sym = lang === 'ta' ? t.swaraTamil : t.swaraShort;
-      if (sym === ',' || sym === ';' || sym === '-' || sym === '–') return sym;
-      if (t.octave === 1) return `${sym}\u02D9`; // dot above
-      if (t.octave === -1) return `${sym}.`;
-      return sym;
-    })
-    .join(' ');
+  let out = '';
+  for (let i = 0; i < bar.tokens.length; i++) {
+    const tok = bar.tokens[i];
+    const formatted = formatCarnaticTokenText(tok, lang);
+    const prev = i > 0 ? bar.tokens[i - 1] : null;
+    if (i === 0) {
+      out += formatted;
+    } else if (prev && (prev.swaraShort === '[' || formatted === ']')) {
+      out += formatted;
+    } else {
+      out += ` ${formatted}`;
+    }
+  }
+  return out;
 }
 
 export async function downloadCarnaticSwaraSheetPng(
@@ -258,7 +264,7 @@ export async function downloadCarnaticSwaraSheetPng(
   ctx.fillStyle = theme.textMuted;
   ctx.font = '500 16px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
   ctx.fillText(
-    'Notation Guide:   , = 1 beat sustain   •   ; = 2+ beats sustain   •   - = Lyric rest/interval   •   | = Bar   •   ˙ / . = High/Low octave',
+    'Guide:  , = +1 Beat   ; = +2 Beats   [சரி] = Speed   ~ = Kampitam   /\\ = Jaru   ^v = Nokku   () = Jandai   * = Annya',
     PAD,
     y + 24
   );

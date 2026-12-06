@@ -1,3 +1,5 @@
+import { CarnaticNotationToken } from '../types/music';
+
 export interface SruthiInfo {
   pc: number;
   note: string;
@@ -429,4 +431,49 @@ export function matchRagamFromRelChroma(relChroma: number[]): {
   }
 
   return { ragam: bestRagam, activeSwaras };
+}
+
+/**
+ * Formats a Carnatic notation token (octave dots, speed brackets, and PDF gamaka symbols).
+ */
+export function formatCarnaticTokenText(
+  tok: CarnaticNotationToken,
+  lang: 'en' | 'ta'
+): string {
+  const sym = lang === 'ta' ? tok.swaraTamil : tok.swaraShort;
+  if (sym === ',' || sym === ';' || sym === '-' || sym === '–' || sym === '[' || sym === ']') {
+    return sym;
+  }
+
+  let out = sym;
+  if (tok.octave === 1) out += '\u02D9'; // தார ஸ்தாயி (˙)
+  else if (tok.octave === 2) out += '\u00A8'; // அதி தார (¨)
+  else if (tok.octave === -1) out += '.'; // மந்திர ஸ்தாயி (.)
+  else if (tok.octave === -2) out += '..'; // அனுமந்திர (..)
+
+  if (tok.isAnnya) out += '*';
+
+  switch (tok.gamaka) {
+    case 'kampita':
+      out += '~';
+      break;
+    case 'jaru-up':
+      out = `/${out}`;
+      break;
+    case 'jaru-down':
+      out = `\\${out}`;
+      break;
+    case 'nokku':
+      out += '^';
+      break;
+    case 'odukkal':
+      out += 'v';
+      break;
+    case 'jandai':
+      out = `(${out}${sym})`;
+      break;
+    default:
+      break;
+  }
+  return out;
 }

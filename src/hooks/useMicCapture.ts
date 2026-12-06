@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TA } from '../constants/i18n';
 import { SongRagamAnalysis } from '../types/music';
-import { LiveAudioMusicAnalyzer } from '../utils/audioMusicAnalyzer';
+import {
+  AnalyzerReferenceOptions,
+  LiveAudioMusicAnalyzer,
+} from '../utils/audioMusicAnalyzer';
 
 export interface MicCaptureState {
   isCapturing: boolean;
@@ -11,6 +14,7 @@ export interface MicCaptureState {
   startCapture: () => Promise<void>;
   stopCapture: () => void;
   resetCapture: () => void;
+  setReferenceOptions: (opts: AnalyzerReferenceOptions) => void;
 }
 
 export function useMicCapture(): MicCaptureState {
@@ -31,6 +35,22 @@ export function useMicCapture(): MicCaptureState {
   const levelBufRef = useRef(new Float32Array(0));
   const captureStartPerfRef = useRef<number>(0);
   const lastSnapshotAtRef = useRef<number>(0);
+  const referenceOptsRef = useRef<AnalyzerReferenceOptions>({});
+
+  const setReferenceOptions = useCallback((opts: AnalyzerReferenceOptions) => {
+    referenceOptsRef.current = opts;
+    analyzerRef.current.setReferenceOptions(opts);
+    if (analyzerRef.current.getSampleCount() > 0) {
+      setCaptureAnalysis(
+        analyzerRef.current.getSnapshot(
+          'mic-capture',
+          timerRef.current !== null,
+          performance.now(),
+          timerRef.current === null
+        )
+      );
+    }
+  }, []);
 
   const teardownAudio = useCallback(() => {
     if (timerRef.current !== null) {
@@ -154,6 +174,7 @@ export function useMicCapture(): MicCaptureState {
       audioCtxRef.current = ctx;
       analyserNodeRef.current = analyser;
       analyzerRef.current.reset();
+      analyzerRef.current.setReferenceOptions(referenceOptsRef.current);
       captureStartPerfRef.current = performance.now();
       lastSnapshotAtRef.current = 0;
 
@@ -189,13 +210,13 @@ export function useMicCapture(): MicCaptureState {
         const lvl = Math.min(100, Math.round(rms * 340));
         setMicLevel(lvl);
 
-        if (now - lastSnapshotAtRef.current >= 200) {
+        if (now - lastSnapshotAtRef.current >= 120) {
           lastSnapshotAtRef.current = now;
           setCaptureAnalysis(
             analyzerRef.current.getSnapshot('mic-capture', true, now, false)
           );
         }
-      }, 50);
+      }, 25);
     } catch {
       teardownAudio();
       setIsCapturing(false);
@@ -217,5 +238,6 @@ export function useMicCapture(): MicCaptureState {
     startCapture,
     stopCapture,
     resetCapture,
+    setReferenceOptions,
   };
 }

@@ -4,16 +4,29 @@ import {
   Download,
   Loader2,
   Mic,
+  Minus,
   Music,
+  Plus,
   RotateCcw,
   Square,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { TA } from '../constants/i18n';
 import { useMicCapture } from '../hooks/useMicCapture';
 import { InstrumentSoundId, Song, ThemeDefinition } from '../types/music';
+import {
+  CaptureGuidanceAudio,
+  getBeatsForMeter,
+  MeterSignature,
+} from '../utils/captureGuidanceAudio';
 import { downloadCarnaticSwaraSheetPng } from '../utils/carnaticPngExport';
-import { formatSwarasInTamil } from '../utils/ragamKnowledge';
+import {
+  formatCarnaticTokenText,
+  formatSwarasInTamil,
+  SRUTHI_TABLE,
+} from '../utils/ragamKnowledge';
 import {
   downloadSwarasMidi,
   downloadSwarasRingtoneMp3,
@@ -49,6 +62,14 @@ const MIC_VIRTUAL_SONG: Song = {
   playCount: 0,
 };
 
+const METER_OPTIONS: Array<{ id: MeterSignature; label: string }> = [
+  { id: '4/4', label: TA.capture.meter44 },
+  { id: '3/4', label: TA.capture.meter34 },
+  { id: '6/8', label: TA.capture.meter68 },
+  { id: '7/8', label: TA.capture.meter78 },
+  { id: '5/8', label: TA.capture.meter58 },
+];
+
 export const CaptureModal: React.FC<CaptureModalProps> = ({
   theme,
   open,
@@ -63,6 +84,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
     startCapture,
     stopCapture,
     resetCapture,
+    setReferenceOptions,
   } = useMicCapture();
 
   const [isExportingPng, setIsExportingPng] = useState(false);
@@ -70,19 +92,98 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
   const [showInstrumentPicker, setShowInstrumentPicker] = useState(false);
   const [selectedInstrument, setSelectedInstrument] =
     useState<InstrumentSoundId>('violin');
+
+  // Metronome state
+  const [metronomeOn, setMetronomeOn] = useState(false);
+  const [metronomeBpm, setMetronomeBpm] = useState(84);
+  const [metronomeMeter, setMetronomeMeter] = useState<MeterSignature>('4/4');
+  const [activeBeat, setActiveBeat] = useState<number>(-1);
+
+  // Base Sruthi pitch & drone state
+  const [selectedSruthiPc, setSelectedSruthiPc] = useState<number | null>(null);
+  const [sruthiRegister, setSruthiRegister] = useState<'low' | 'mid'>('low');
+  const [droneOn, setDroneOn] = useState(false);
+
+  const guidanceRef = useRef<CaptureGuidanceAudio | null>(null);
   const swaraScrollRef = useRef<HTMLDivElement>(null);
+  const onBeforeStartRef = useRef(onBeforeStartCapture);
+  onBeforeStartRef.current = onBeforeStartCapture;
 
-  const vocalNotationBars = captureAnalysis?.vocalNotationBars ?? [];
-  const vocalNoteCount = captureAnalysis?.vocalNoteCount ?? 0;
-
-  // Stop active microphone stream if modal closes
-  useEffect(() => {
-    if (!open && isCapturing) {
-      stopCapture();
+  const getGuidance = () => {
+    if (!guidanceRef.current) {
+      guidanceRef.current = new CaptureGuidanceAudio();
     }
-  }, [open, isCapturing, stopCapture]);
+    return guidanceRef.current;
+  };
 
-  // Escape key closes the modal
+  const activeSruthiInfo =
+    selectedSruthiPc !== null
+      ? SRUTHI_TABLE.find((s) => s.pc === selectedSruthiPc) ?? SRUTHI_TABLE[0]
+      : null;
+  const activeSruthiHz = activeSruthiInfo
+    ? sruthiRegister === 'low'
+      ? Number((activeSruthiInfo.baseHz / 2).toFixed(2))
+      : activeSruthiInfo.baseHz
+    : null;
+
+  // Push chosen Sruthi & Metronome reference directly into live analyzer
+  useEffect(() => {
+    setReferenceOptions({
+      forcedTonicPc: selectedSruthiPc,
+      forcedTonicHz: activeSruthiHz,
+      forcedBpm: metronomeOn ? metronomeBpm : null,
+      forcedTimeSignature: metronomeOn ? metronomeMeter : null,
+    });
+  }, [
+    selectedSruthiPc,
+    activeSruthiHz,
+    metronomeOn,
+    metronomeBpm,
+    metronomeMeter,
+    setReferenceOptions,
+  ]);
+
+  // Sync Metronome playback when open
+  useEffect(() => {
+    if (!open || !metronomeOn) {
+      guidanceRef.current?.stopMetronome();
+      setActiveBeat(-1);
+      return;
+    }
+    onBeforeStartRef.current?.();
+    getGuidance().startMetronome(metronomeBpm, metronomeMeter, (beat) => {
+      setActiveBeat(beat);
+    });
+  }, [open, metronomeOn, metronomeBpm, metronomeMeter]);
+
+  // Sync Sruthi drone playback when open
+  useEffect(() => {
+    if (!open || !droneOn || activeSruthiHz === null) {
+      guidanceRef.current?.stopDrone();
+      return;
+    }
+    onBeforeStartRef.current?.();
+    getGuidance().startDrone(activeSruthiHz);
+  }, [open, droneOn, activeSruthiHz]);
+
+  // Stop mic, metronome & drone cleanly if modal closes
+  useEffect(() => {
+    if (!open) {
+      if (isCapturing) stopCapture();
+      if (metronomeOn) setMetronomeOn(false);
+      if (droneOn) setDroneOn(false);
+    }
+  }, [open, isCapturing, metronomeOn, droneOn, stopCapture]);
+
+  // Cleanup audio engine on unmount
+  useEffect(() => {
+    return () => {
+      guidanceRef.current?.dispose();
+      guidanceRef.current = null;
+    };
+  }, []);
+
+  // Escape key closes modal
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -91,6 +192,9 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
+
+  const vocalNotationBars = captureAnalysis?.vocalNotationBars ?? [];
+  const vocalNoteCount = captureAnalysis?.vocalNoteCount ?? 0;
 
   // Auto-scroll Swaras box as new sung lines arrive
   useEffect(() => {
@@ -104,7 +208,9 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
   const hasLiveSamples = Boolean(
     captureAnalysis && (captureAnalysis.sampleCount >= 24 || captureAnalysis.isCompleted)
   );
-  const hasLiveTempo = Boolean(captureAnalysis && captureAnalysis.tempoBpm > 0);
+  const hasLiveTempo = Boolean(
+    metronomeOn || (captureAnalysis && captureAnalysis.tempoBpm > 0)
+  );
 
   const raagamTamil = hasLiveSamples
     ? captureAnalysis!.raagamTamil
@@ -117,27 +223,39 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
   const arohanamTamil = arohanamRaw ? formatSwarasInTamil(arohanamRaw) : undefined;
   const avarohanamTamil = avarohanamRaw ? formatSwarasInTamil(avarohanamRaw) : undefined;
 
-  const timeSignature = hasLiveTempo
+  const timeSignature = metronomeOn
+    ? metronomeMeter
+    : hasLiveTempo
     ? captureAnalysis!.timeSignature
     : isCapturing
     ? TA.ragam.detecting
     : '—';
-  const taalamTamil = hasLiveTempo ? captureAnalysis!.taalamTamil : '';
+  const taalamTamil = captureAnalysis?.taalamTamil || '';
 
-  const sruthiKattai = hasLiveSamples
+  const sruthiKattai = activeSruthiInfo
+    ? activeSruthiInfo.kattai
+    : hasLiveSamples
     ? captureAnalysis!.sruthiKattai
     : isCapturing
     ? TA.ragam.detecting
     : '—';
-  const sruthiNote = hasLiveSamples ? captureAnalysis!.sruthiNote : '';
-  const sruthiHz = hasLiveSamples ? captureAnalysis!.sruthiHz : undefined;
-
-  const tempoBpm = hasLiveTempo ? captureAnalysis!.tempoBpm : 0;
-  const tempoLabelTamil = hasLiveTempo
-    ? captureAnalysis!.tempoLabelTamil
-    : isCapturing
-    ? TA.ragam.detecting
+  const sruthiNote = activeSruthiInfo
+    ? activeSruthiInfo.note
+    : hasLiveSamples
+    ? captureAnalysis!.sruthiNote
     : '';
+  const sruthiHz = activeSruthiHz
+    ? Math.round(activeSruthiHz)
+    : hasLiveSamples
+    ? captureAnalysis!.sruthiHz
+    : undefined;
+
+  const tempoBpm = metronomeOn
+    ? metronomeBpm
+    : hasLiveTempo && captureAnalysis
+    ? captureAnalysis.tempoBpm
+    : 0;
+  const tempoLabelTamil = captureAnalysis?.tempoLabelTamil || (isCapturing ? TA.ragam.detecting : '');
 
   const vocalActiveSwarasTamil = captureAnalysis?.vocalActiveSwarasTamil ?? [];
   const vocalNotes = captureAnalysis?.vocalNotes ?? [];
@@ -146,6 +264,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
 
   const canDownloadPng = Boolean(hasLiveSamples || vocalNotationBars.length > 0);
   const hasExportableVocalSwaras = vocalNotes.length > 0;
+  const totalMeterBeats = getBeatsForMeter(metronomeMeter);
 
   const handleToggleMic = async () => {
     if (isCapturing) {
@@ -154,6 +273,24 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
     }
     onBeforeStartCapture?.();
     await startCapture();
+  };
+
+  const handleToggleDrone = () => {
+    if (droneOn) {
+      setDroneOn(false);
+      return;
+    }
+    if (selectedSruthiPc === null) {
+      setSelectedSruthiPc(0); // Default 1 கட்டை (C) when enabling drone from Auto
+    }
+    setDroneOn(true);
+  };
+
+  const handleSelectSruthiChip = (pc: number | null) => {
+    setSelectedSruthiPc(pc);
+    if (pc === null && droneOn) {
+      setDroneOn(false);
+    }
   };
 
   const handleDownloadPng = async () => {
@@ -237,11 +374,9 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
             >
               <Mic className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
-              <h3 className="font-display text-sm sm:text-base font-bold truncate">
-                {TA.capture.headerTitle}
-              </h3>
-            </div>
+            <h3 className="font-display text-sm sm:text-base font-bold truncate">
+              {TA.capture.headerTitle}
+            </h3>
           </div>
 
           <button
@@ -259,7 +394,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
         </div>
 
         <div className="px-4 pb-4 pt-1 flex flex-col gap-2.5">
-          {/* Mic Start / Stop & Input Level Box */}
+          {/* 1. Mic Start / Stop & Input Level Box */}
           <div
             className="rounded-2xl p-3 flex flex-col gap-2.5"
             style={{ backgroundColor: theme.surfaceElevated }}
@@ -320,7 +455,6 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               </div>
             </div>
 
-            {/* Voice input level bar */}
             <div className="flex items-center gap-2">
               <span
                 className="text-[10.5px] font-medium shrink-0"
@@ -355,9 +489,204 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
             )}
           </div>
 
-          {/* Stacked Top-to-Bottom Borderless Rounded Boxes (Pure Tamil) */}
+          {/* 2. Metronome with Time Signature & Tempo */}
+          <div
+            className="rounded-2xl p-3 flex flex-col gap-2.5"
+            style={{ backgroundColor: theme.surfaceElevated }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                {TA.capture.metronomeTitle}
+              </span>
+
+              <div className="flex items-center gap-1.5">
+                {Array.from({ length: totalMeterBeats }).map((_, idx) => {
+                  const isCurrent = metronomeOn && activeBeat === idx;
+                  return (
+                    <span
+                      key={idx}
+                      className="w-2.5 h-2.5 rounded-full transition-transform duration-75"
+                      style={{
+                        backgroundColor: isCurrent
+                          ? theme.accent
+                          : `${theme.textMuted}40`,
+                        transform: isCurrent
+                          ? idx === 0
+                            ? 'scale(1.35)'
+                            : 'scale(1.15)'
+                          : 'scale(1)',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMetronomeOn((prev) => !prev)}
+                className="px-2.5 py-1 rounded-xl text-[11px] font-semibold cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: metronomeOn ? theme.accent : theme.surface,
+                  color: metronomeOn ? theme.accentText : theme.textPrimary,
+                }}
+              >
+                {metronomeOn ? TA.capture.metronomeOff : TA.capture.metronomeOn}
+              </button>
+            </div>
+
+            {/* Meter Signature selector */}
+            <div className="flex flex-wrap gap-1.5">
+              {METER_OPTIONS.map((m) => {
+                const selected = metronomeMeter === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMetronomeMeter(m.id)}
+                    className="px-2.5 py-1 rounded-xl text-[11px] font-semibold cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: selected ? theme.accent : theme.surface,
+                      color: selected ? theme.accentText : theme.textMuted,
+                    }}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* BPM stepper */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px]" style={{ color: theme.textMuted }}>
+                {TA.ragam.tempoLabel}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setMetronomeBpm((b) => Math.max(55, b - 4))}
+                  className="w-7 h-7 rounded-xl inline-flex items-center justify-center cursor-pointer"
+                  style={{ backgroundColor: theme.surface, color: theme.textPrimary }}
+                  aria-label="Decrease BPM"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span
+                  className="min-w-[82px] text-center text-xs font-bold font-mono-num"
+                  style={{ color: theme.accent }}
+                >
+                  {metronomeBpm} {TA.ragam.bpmUnit}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMetronomeBpm((b) => Math.min(170, b + 4))}
+                  className="w-7 h-7 rounded-xl inline-flex items-center justify-center cursor-pointer"
+                  style={{ backgroundColor: theme.surface, color: theme.textPrimary }}
+                  aria-label="Increase BPM"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Base Sruthi Pitch Reference & Drone */}
+          <div
+            className="rounded-2xl p-3 flex flex-col gap-2"
+            style={{ backgroundColor: theme.surfaceElevated }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                {TA.capture.sruthiDroneTitle}
+              </span>
+
+              <div className="flex items-center gap-1.5">
+                <div
+                  className="rounded-xl p-0.5 flex items-center gap-0.5"
+                  style={{ backgroundColor: theme.surface }}
+                >
+                  {(
+                    [
+                      { id: 'low', label: TA.capture.sruthiLow },
+                      { id: 'mid', label: TA.capture.sruthiMid },
+                    ] as const
+                  ).map((reg) => {
+                    const active = sruthiRegister === reg.id;
+                    return (
+                      <button
+                        key={reg.id}
+                        type="button"
+                        onClick={() => setSruthiRegister(reg.id)}
+                        className="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: active ? theme.accent : 'transparent',
+                          color: active ? theme.accentText : theme.textMuted,
+                        }}
+                      >
+                        {reg.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleToggleDrone}
+                  title={TA.capture.sruthiDroneTitle}
+                  aria-label={TA.capture.sruthiDroneTitle}
+                  className="px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: droneOn ? theme.accent : theme.surface,
+                    color: droneOn ? theme.accentText : theme.textPrimary,
+                  }}
+                >
+                  {droneOn ? (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  )}
+                  <span>{droneOn ? TA.capture.metronomeOff : TA.capture.metronomeOn}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleSelectSruthiChip(null)}
+                className="px-2.5 py-1 rounded-xl text-[11px] font-semibold cursor-pointer transition-colors"
+                style={{
+                  backgroundColor:
+                    selectedSruthiPc === null ? theme.accent : theme.surface,
+                  color:
+                    selectedSruthiPc === null ? theme.accentText : theme.textMuted,
+                }}
+              >
+                {TA.capture.sruthiAuto}
+              </button>
+
+              {SRUTHI_TABLE.map((item) => {
+                const selected = selectedSruthiPc === item.pc;
+                return (
+                  <button
+                    key={item.pc}
+                    type="button"
+                    onClick={() => handleSelectSruthiChip(item.pc)}
+                    className="px-2 py-1 rounded-xl text-[10.5px] font-semibold cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: selected ? theme.accent : theme.surface,
+                      color: selected ? theme.accentText : theme.textPrimary,
+                    }}
+                  >
+                    {item.kattai}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 4. Stacked Analysis Result Cards (Pure Tamil, Borderless) */}
           <div className="flex flex-col gap-2.5">
-            {/* 1. Raagam */}
+            {/* Raagam */}
             <div
               className="rounded-2xl p-3 flex flex-col gap-1"
               style={{ backgroundColor: theme.surfaceElevated }}
@@ -382,7 +711,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               )}
             </div>
 
-            {/* 2. Time Signature */}
+            {/* Time Signature */}
             <div
               className="rounded-2xl p-3 flex items-center justify-between gap-3"
               style={{ backgroundColor: theme.surfaceElevated }}
@@ -403,7 +732,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               </span>
             </div>
 
-            {/* 3. Sruthi */}
+            {/* Sruthi */}
             <div
               className="rounded-2xl p-3 flex items-center justify-between gap-3"
               style={{ backgroundColor: theme.surfaceElevated }}
@@ -424,7 +753,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               )}
             </div>
 
-            {/* 4. Tempo */}
+            {/* Tempo */}
             <div
               className="rounded-2xl p-3 flex items-center justify-between gap-3"
               style={{ backgroundColor: theme.surfaceElevated }}
@@ -449,7 +778,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               </span>
             </div>
 
-            {/* 5. Captured Vocal Swaras (5-line auto-scrolling box) */}
+            {/* 5. Captured Vocal Swaras with Speed Brackets & Gamaka Symbols */}
             <div
               className="rounded-2xl p-3 flex flex-col gap-2"
               style={{ backgroundColor: theme.surfaceElevated }}
@@ -487,25 +816,32 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
                 >
                   <div className="flex flex-wrap gap-x-2 gap-y-1">
                     {vocalNotationBars.map((bar, barIdx) => (
-                      <span key={barIdx} className="inline-flex items-center gap-1">
+                      <span key={barIdx} className="inline-flex flex-wrap items-center gap-1">
                         <span style={{ color: theme.textMuted }}>|</span>
-                        {bar.tokens.map((tok, tIdx) => (
-                          <span
-                            key={tIdx}
-                            className="font-semibold"
-                            style={{
-                              color:
-                                tok.swaraTamil === ',' ||
-                                tok.swaraTamil === ';' ||
-                                tok.swaraTamil === '–'
-                                  ? theme.textMuted
+                        {bar.tokens.map((tok, tIdx) => {
+                          const text = formatCarnaticTokenText(tok, 'ta');
+                          const isSep =
+                            tok.swaraTamil === ',' ||
+                            tok.swaraTamil === ';' ||
+                            tok.swaraTamil === '–' ||
+                            tok.swaraTamil === '[' ||
+                            tok.swaraTamil === ']';
+                          return (
+                            <span
+                              key={tIdx}
+                              className="font-semibold"
+                              style={{
+                                color: isSep
+                                  ? tok.swaraTamil === '[' || tok.swaraTamil === ']'
+                                    ? theme.accent
+                                    : theme.textMuted
                                   : theme.textPrimary,
-                            }}
-                          >
-                            {tok.swaraTamil}
-                            {tok.octave === 1 ? '˙' : tok.octave === -1 ? '.' : ''}
-                          </span>
-                        ))}
+                              }}
+                            >
+                              {text}
+                            </span>
+                          );
+                        })}
                       </span>
                     ))}
                     <span style={{ color: theme.accent }}>||</span>
@@ -524,10 +860,17 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
                     : TA.capture.noVoiceNotesYet}
                 </div>
               )}
+
+              <p
+                className="text-[10px] leading-relaxed"
+                style={{ color: theme.textMuted }}
+              >
+                {TA.capture.gamakaLegend}
+              </p>
             </div>
           </div>
 
-          {/* Action Buttons: Download Swaras PNG, icon-only Instrument MIDI, icon-only Ringtone MP3 & Close */}
+          {/* 5. Action Buttons: Download PNG, icon-only Instrument MIDI, icon-only Ringtone MP3 & Close */}
           <div className="flex flex-col gap-2 pt-0.5">
             <button
               type="button"

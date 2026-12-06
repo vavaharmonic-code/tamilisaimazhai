@@ -1,6 +1,7 @@
 import {
   CarnaticNotationBar,
   CarnaticNotationToken,
+  GamakaType,
   SongRagamAnalysis,
   VocalSwaraNote,
 } from '../types/music';
@@ -19,12 +20,22 @@ interface FluxSample {
   flux: number;
 }
 
+export interface AnalyzerReferenceOptions {
+  forcedTonicPc?: number | null;
+  forcedTonicHz?: number | null;
+  forcedBpm?: number | null;
+  forcedTimeSignature?: '4/4' | '3/4' | '6/8' | '7/8' | '5/8' | null;
+}
+
 interface VocalSwaraEvent {
   midi: number;
   pc: number;
   startMs: number;
   endMs: number;
   isPassing?: boolean;
+  hadInternalDip?: boolean;
+  centsTrack: number[];
+  rmsTrack: number[];
 }
 
 const MIN_FLUX_SPAN_MS = 2600;
@@ -45,6 +56,88 @@ function medianInt(values: number[]): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)];
+}
+
+function classifyEventGamaka(ev: VocalSwaraEvent): GamakaType | undefined {
+  const track = ev.centsTrack;
+  const dur = ev.endMs - ev.startMs;
+
+  if (ev.hadInternalDip && dur >= 150) {
+    return 'jandai';
+  }
+  if (track.length < 3) return undefined;
+
+  let minC = track[0];
+  let maxC = track[0];
+  for (let i = 1; i < track.length; i++) {
+    if (track[i] < minC) minC = track[i];
+    if (track[i] > maxC) maxC = track[i];
+  }
+  const span = maxC - minC;
+
+  // 1. Jaru (/ or \): sustained monotonic slide >= 145 cents across the swara contour
+  const thirdLen = Math.max(1, Math.floor(track.length / 3));
+  let startSum = 0;
+  for (let i = 0; i < thirdLen; i++) startSum += track[i];
+  let endSum = 0;
+  const tailStart = Math.max(thirdLen, Math.floor((track.length * 2) / 3));
+  for (let i = tailStart; i < track.length; i++) endSum += track[i];
+  const firstAvg = startSum / thirdLen;
+  const lastAvg = endSum / Math.max(1, track.length - tailStart);
+  const netSlide = lastAvg - firstAvg;
+
+  if (netSlide >= 145) return 'jaru-up';
+  if (netSlide <= -145) return 'jaru-down';
+
+  // 2. Kampita (~): sustained note oscillating >= 2 reversals with 42..320 cents span
+  if (dur >= 190 && track.length >= 6 && span >= 42 && span <= 320) {
+    let turns = 0;
+    let dir = 0;
+    let lastAnchor = track[0];
+    for (let i = 1; i < track.length; i++) {
+      const diff = track[i] - lastAnchor;
+      if (Math.abs(diff) >= 22) {
+        const nextDir = diff > 0 ? 1 : -1;
+        if (dir !== 0 && nextDir !== dir) turns++;
+        dir = nextDir;
+        lastAnchor = track[i];
+      }
+    }
+    if (turns >= 2) return 'kampita';
+  }
+
+  // 3. Nokku (^) / Odukkal (v): sharp deflection above/below settled pitch median
+  const sorted = [...track].sort((a, b) => a - b);
+  const med = sorted[Math.floor(sorted.length / 2)];
+  const upExcursion = maxC - med;
+  const downExcursion = med - minC;
+  if (upExcursion >= 42 && upExcursion >= downExcursion * 1.35) {
+    return 'nokku';
+  }
+  if (downExcursion >= 42 && downExcursion >= upExcursion * 1.35) {
+    return 'odukkal';
+  }
+
+  // 4. Jandai (( )): internal intensity dip & rebound re-articulation on same swara
+  if (ev.rmsTrack.length >= 6 && dur >= 190) {
+    let minR = Infinity;
+    let minIdx = -1;
+    for (let i = 1; i < ev.rmsTrack.length - 1; i++) {
+      if (ev.rmsTrack[i] < minR) {
+        minR = ev.rmsTrack[i];
+        minIdx = i;
+      }
+    }
+    if (minIdx > 0) {
+      const leftPeak = Math.max(...ev.rmsTrack.slice(0, minIdx));
+      const rightPeak = Math.max(...ev.rmsTrack.slice(minIdx + 1));
+      if (minR <= leftPeak * 0.56 && rightPeak >= minR * 1.48) {
+        return 'jandai';
+      }
+    }
+  }
+
+  return undefined;
 }
 
 export class LiveAudioMusicAnalyzer {
@@ -102,6 +195,29 @@ export class LiveAudioMusicAnalyzer {
   private challengerStreak = 0;
   private tonicHzAccumulator = 0;
   private tonicHzCount = 0;
+
+  private forcedTonicPc: number | null = null;
+  private forcedTonicHz: number | null = null;
+  private forcedBpm: number | null = null;
+  private forcedTimeSignature: '4/4' | '3/4' | '6/8' | '7/8' | '5/8' | null = null;
+
+  setReferenceOptions(opts: AnalyzerReferenceOptions): void {
+    this.forcedTonicPc =
+      typeof opts.forcedTonicPc === 'number' &&
+      opts.forcedTonicPc >= 0 &&
+      opts.forcedTonicPc < 12
+        ? opts.forcedTonicPc
+        : null;
+    this.forcedTonicHz =
+      typeof opts.forcedTonicHz === 'number' && opts.forcedTonicHz > 0
+        ? opts.forcedTonicHz
+        : null;
+    this.forcedBpm =
+      typeof opts.forcedBpm === 'number' && opts.forcedBpm > 0
+        ? opts.forcedBpm
+        : null;
+    this.forcedTimeSignature = opts.forcedTimeSignature ?? null;
+  }
 
   reset(): void {
     this.chromaAccum.fill(0);
@@ -246,7 +362,8 @@ export class LiveAudioMusicAnalyzer {
       vocalAnalyser ?? null,
       vocalSideAnalyser ?? null,
       nowMs,
-      activeMediaMs
+      activeMediaMs,
+      rms
     );
 
     if (vocalDetection !== null) {
@@ -255,7 +372,9 @@ export class LiveAudioMusicAnalyzer {
         : Math.max(framePeak, 0.08) * 0.9 * vocalDetection.confidence;
       frameChroma[vocalDetection.pc] += vocalBoost;
 
-      if (this.stableTonicPc !== null && vocalDetection.pc === this.stableTonicPc) {
+      const activeTonicPc =
+        this.forcedTonicPc !== null ? this.forcedTonicPc : this.stableTonicPc;
+      if (activeTonicPc !== null && vocalDetection.pc === activeTonicPc) {
         let folded = vocalDetection.freq;
         while (folded < 190) folded *= 2;
         while (folded > 420) folded /= 2;
@@ -302,7 +421,8 @@ export class LiveAudioMusicAnalyzer {
     vocalAnalyser: AnalyserNode | null,
     vocalSideAnalyser: AnalyserNode | null,
     nowMs: number,
-    mediaMs: number
+    mediaMs: number,
+    frameRms: number = 0.02
   ): { pc: number; freq: number; confidence: number } | null {
     let activeTime = this.timeData;
     let activeFreq = this.freqDb;
@@ -406,7 +526,7 @@ export class LiveAudioMusicAnalyzer {
     const midi = 69 + 12 * Math.log2(yin.freq / 440);
     let nearestMidi = Math.round(midi);
     const centsOff = Math.abs(midi - nearestMidi) * 100;
-    if (centsOff > (this.plainVocalMode ? 45 : 38)) {
+    if (!this.plainVocalMode && centsOff > 38) {
       return null;
     }
 
@@ -425,10 +545,10 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    // Require >= 2 consecutive frames within +-1 semitone
+    // Require rapid crisp confirmation in plainVocalMode (25-50ms for speed notes)
     if (
       this.vocalCandidateMidi !== null &&
-      Math.abs(this.vocalCandidateMidi - nearestMidi) <= 1
+      Math.abs(this.vocalCandidateMidi - nearestMidi) <= (this.plainVocalMode ? 0 : 1)
     ) {
       this.vocalCandidateStreak++;
       this.vocalCandidateMidi = nearestMidi;
@@ -438,7 +558,13 @@ export class LiveAudioMusicAnalyzer {
       this.vocalStreakStartMediaMs = mediaMs;
     }
 
-    if (this.vocalCandidateStreak < VOCAL_MIN_STREAK_FRAMES) {
+    const reqStreak = this.plainVocalMode
+      ? yin.aperiodicity <= 0.14 && harmonicScore >= 0.42
+        ? 1
+        : 2
+      : VOCAL_MIN_STREAK_FRAMES;
+
+    if (this.vocalCandidateStreak < reqStreak) {
       if (yin.aperiodicity <= 0.16 && harmonicScore >= 0.45) {
         this.skippedTransitionMidi = nearestMidi;
         this.skippedTransitionMs = mediaMs;
@@ -446,13 +572,28 @@ export class LiveAudioMusicAnalyzer {
       return null;
     }
 
-    this.lastVoicedMediaMs = mediaMs;
-    this.recentVocalMidis.push(nearestMidi);
-    if (this.recentVocalMidis.length > 3) {
-      this.recentVocalMidis.shift();
+    // In plainVocalMode, preserve clean >= 2 semitone jumps immediately for speed singing
+    if (
+      this.plainVocalMode &&
+      this.recentVocalMidis.length > 0 &&
+      Math.abs(nearestMidi - this.recentVocalMidis[this.recentVocalMidis.length - 1]) >= 2
+    ) {
+      this.recentVocalMidis = [nearestMidi];
+    } else {
+      this.recentVocalMidis.push(nearestMidi);
+      if (this.recentVocalMidis.length > 3) {
+        this.recentVocalMidis.shift();
+      }
     }
+    this.lastVoicedMediaMs = mediaMs;
     const smoothedMidi =
-      this.recentVocalMidis.length >= 3 ? medianInt(this.recentVocalMidis) : nearestMidi;
+      !this.plainVocalMode && this.recentVocalMidis.length >= 3
+        ? medianInt(this.recentVocalMidis)
+        : this.plainVocalMode &&
+          this.recentVocalMidis.length >= 3 &&
+          Math.max(...this.recentVocalMidis) - Math.min(...this.recentVocalMidis) <= 1
+        ? medianInt(this.recentVocalMidis)
+        : nearestMidi;
 
     const pc = ((smoothedMidi % 12) + 12) % 12;
     const confidence = Math.min(
@@ -465,16 +606,24 @@ export class LiveAudioMusicAnalyzer {
     this.lastVocalPc = pc;
     this.lastVocalAtMs = nowMs;
 
-    // Record sustained vocal note with exact non-overlapping playback timestamps
+    const rawCents = Math.round(midi * 100);
+
+    // Record sustained vocal note with contour & RMS tracking for gamaka detection
     const lastEv = this.vocalEvents[this.vocalEvents.length - 1];
-    if (lastEv && lastEv.midi === smoothedMidi && mediaMs - lastEv.endMs <= 160) {
+    const mergeGapMs = this.plainVocalMode ? 120 : 160;
+    if (lastEv && lastEv.midi === smoothedMidi && mediaMs - lastEv.endMs <= mergeGapMs) {
+      if (mediaMs - lastEv.endMs >= 50) {
+        lastEv.hadInternalDip = true;
+      }
       lastEv.endMs = Math.max(lastEv.endMs, mediaMs);
+      lastEv.centsTrack.push(rawCents);
+      lastEv.rmsTrack.push(frameRms);
     } else {
       let safeStart = lastEv
         ? Math.max(lastEv.endMs, Math.min(this.vocalStreakStartMediaMs, mediaMs))
         : Math.max(0, this.vocalStreakStartMediaMs);
 
-      // If jumping across a wide interval (>= 3 semitones), preserve any captured passing vocal transition note
+      // Preserve passing vocal transition note across >= 3 semitone jumps
       if (
         lastEv &&
         this.skippedTransitionMidi !== null &&
@@ -485,13 +634,15 @@ export class LiveAudioMusicAnalyzer {
         const hi = Math.max(lastEv.midi, smoothedMidi);
         if (this.skippedTransitionMidi > lo && this.skippedTransitionMidi < hi) {
           const transStart = lastEv.endMs;
-          const transEnd = Math.max(transStart + 60, safeStart);
+          const transEnd = Math.max(transStart + 50, safeStart);
           this.vocalEvents.push({
             midi: this.skippedTransitionMidi,
             pc: ((this.skippedTransitionMidi % 12) + 12) % 12,
             startMs: transStart,
             endMs: transEnd,
             isPassing: true,
+            centsTrack: [this.skippedTransitionMidi * 100],
+            rmsTrack: [frameRms],
           });
           safeStart = Math.max(transEnd, safeStart);
         }
@@ -502,7 +653,9 @@ export class LiveAudioMusicAnalyzer {
         midi: smoothedMidi,
         pc,
         startMs: safeStart,
-        endMs: Math.max(safeStart + 50, mediaMs),
+        endMs: Math.max(safeStart + 45, mediaMs),
+        centsTrack: [rawCents],
+        rmsTrack: [frameRms],
       });
     }
 
@@ -711,6 +864,11 @@ export class LiveAudioMusicAnalyzer {
   }
 
   private estimateTonicPc(): number {
+    if (this.forcedTonicPc !== null) {
+      this.stableTonicPc = this.forcedTonicPc;
+      return this.forcedTonicPc;
+    }
+
     let bestPc = 0;
     let bestScore = -Infinity;
     let currentScore = -Infinity;
@@ -827,6 +985,19 @@ export class LiveAudioMusicAnalyzer {
     bpm: number;
     timeSignature: '4/4' | '3/4' | '6/8' | '7/8' | '5/8';
   } {
+    if (this.forcedBpm !== null || this.forcedTimeSignature !== null) {
+      if (this.forcedBpm && this.forcedBpm > 0) {
+        this.stableBpm = this.forcedBpm;
+      }
+      if (this.forcedTimeSignature) {
+        this.stableTimeSignature = this.forcedTimeSignature;
+      }
+      return {
+        bpm: this.stableBpm ?? 84,
+        timeSignature: this.stableTimeSignature,
+      };
+    }
+
     if (this.fluxHistory.length < 36) {
       return {
         bpm: this.stableBpm ?? 0,
@@ -1004,16 +1175,28 @@ export class LiveAudioMusicAnalyzer {
 
   private getCleanedVocalEvents(): VocalSwaraEvent[] {
     if (this.vocalEvents.length === 0) return [];
+    const minDur = this.plainVocalMode ? 45 : 85;
+    const minPassDur = this.plainVocalMode ? 35 : 50;
+    const mergeGap = this.plainVocalMode ? 95 : 120;
     const cleaned: VocalSwaraEvent[] = [];
     for (const ev of this.vocalEvents) {
       const dur = ev.endMs - ev.startMs;
-      if (!ev.isPassing && dur < 85 && this.vocalEvents.length > 3) continue;
-      if (ev.isPassing && dur < 50) continue;
+      if (!ev.isPassing && dur < minDur && this.vocalEvents.length > 3) continue;
+      if (ev.isPassing && dur < minPassDur) continue;
       const prev = cleaned[cleaned.length - 1];
-      if (prev && prev.midi === ev.midi && ev.startMs - prev.endMs <= 120) {
+      if (prev && prev.midi === ev.midi && ev.startMs - prev.endMs <= mergeGap) {
+        if (ev.startMs - prev.endMs >= 45 || ev.hadInternalDip) {
+          prev.hadInternalDip = true;
+        }
         prev.endMs = Math.max(prev.endMs, ev.endMs);
+        prev.centsTrack = prev.centsTrack.concat(ev.centsTrack);
+        prev.rmsTrack = prev.rmsTrack.concat(ev.rmsTrack);
       } else {
-        cleaned.push({ ...ev });
+        cleaned.push({
+          ...ev,
+          centsTrack: [...ev.centsTrack],
+          rmsTrack: [...ev.rmsTrack],
+        });
       }
     }
     return cleaned;
@@ -1022,50 +1205,120 @@ export class LiveAudioMusicAnalyzer {
   private buildVocalNotationBars(
     tonicPc: number,
     bpm: number,
-    timeSignature: string
+    timeSignature: string,
+    allowedIntervals: Set<number> | null
   ): CarnaticNotationBar[] {
     const cleaned = this.getCleanedVocalEvents();
     if (cleaned.length === 0) return [];
 
-    // Estimate median vocal octave for Mandra / Madhya / Tara dots
+    // Estimate median vocal octave for Anu-mandra / Mandra / Madhya / Tara / Ati-tara
     const sortedMidi = cleaned.map((e) => e.midi).sort((a, b) => a - b);
     const medianMidi = sortedMidi[Math.floor(sortedMidi.length / 2)];
 
-    const beatMs = 60000 / Math.max(55, bpm || 96);
-    const tokens: CarnaticNotationToken[] = [];
+    const beatMs = 60000 / Math.max(55, bpm || 84);
+    const beatUnits: CarnaticNotationToken[][] = [];
 
-    for (let i = 0; i < cleaned.length; i++) {
+    const buildNoteToken = (
+      ev: VocalSwaraEvent,
+      prevMidi?: number
+    ): CarnaticNotationToken => {
+      const relIdx = (ev.pc - tonicPc + 12) % 12;
+      const diffFromMed = ev.midi - medianMidi;
+      const octave: -2 | -1 | 0 | 1 | 2 =
+        diffFromMed <= -19
+          ? -2
+          : diffFromMed <= -7
+          ? -1
+          : diffFromMed >= 19
+          ? 2
+          : diffFromMed >= 7
+          ? 1
+          : 0;
+
+      let gamaka = classifyEventGamaka(ev);
+      if (
+        !gamaka &&
+        ev.isPassing &&
+        typeof prevMidi === 'number' &&
+        Math.abs(ev.midi - prevMidi) >= 3
+      ) {
+        gamaka = ev.midi > prevMidi ? 'jaru-up' : 'jaru-down';
+      }
+
+      const isAnnya = Boolean(
+        allowedIntervals && !allowedIntervals.has(relIdx) && this.sampleCount >= 24
+      );
+
+      return {
+        swaraShort: SWARA_LABELS_SHORT[relIdx],
+        swaraTamil: SWARA_LABELS_TAMIL[relIdx],
+        octave,
+        gamaka,
+        isAnnya,
+      };
+    };
+
+    let i = 0;
+    while (i < cleaned.length) {
       const ev = cleaned[i];
       if (i > 0) {
         const gapMs = Math.max(0, ev.startMs - cleaned[i - 1].endMs);
         if (gapMs >= beatMs * 1.55) {
-          tokens.push({ swaraShort: '-', swaraTamil: '–', octave: 0 });
-          tokens.push({ swaraShort: '-', swaraTamil: '–', octave: 0 });
+          beatUnits.push([{ swaraShort: '-', swaraTamil: '–', octave: 0 }]);
+          beatUnits.push([{ swaraShort: '-', swaraTamil: '–', octave: 0 }]);
         } else if (gapMs >= beatMs * 0.65) {
-          tokens.push({ swaraShort: '-', swaraTamil: '–', octave: 0 });
+          beatUnits.push([{ swaraShort: '-', swaraTamil: '–', octave: 0 }]);
         }
       }
-
-      const relIdx = (ev.pc - tonicPc + 12) % 12;
-      const octave: -1 | 0 | 1 =
-        ev.midi <= medianMidi - 7 ? -1 : ev.midi >= medianMidi + 7 ? 1 : 0;
-
-      tokens.push({
-        swaraShort: SWARA_LABELS_SHORT[relIdx],
-        swaraTamil: SWARA_LABELS_TAMIL[relIdx],
-        octave,
-      });
 
       const dur = ev.endMs - ev.startMs;
-      if (!ev.isPassing) {
-        if (dur >= beatMs * 1.8) {
-          tokens.push({ swaraShort: ';', swaraTamil: ';', octave: 0 });
-        } else if (dur >= beatMs * 0.9) {
-          tokens.push({ swaraShort: ',', swaraTamil: ',', octave: 0 });
+
+      // Group rapid 2nd / 3rd speed notes inside [...] per beat (PDF Page 2: [சரி] [கம])
+      if (this.plainVocalMode && dur < beatMs * 0.64) {
+        const speedGroup: CarnaticNotationToken[] = [];
+        let groupSpanMs = dur;
+        let j = i;
+        while (j < cleaned.length && speedGroup.length < 4) {
+          const cur = cleaned[j];
+          const curDur = cur.endMs - cur.startMs;
+          const curGap = j > i ? Math.max(0, cur.startMs - cleaned[j - 1].endMs) : 0;
+          if (j > i && (curGap >= beatMs * 0.42 || curDur >= beatMs * 0.68)) {
+            break;
+          }
+          if (j > i && groupSpanMs + curDur + curGap > beatMs * 1.2) {
+            break;
+          }
+          const prevM = j > 0 ? cleaned[j - 1].midi : undefined;
+          speedGroup.push(buildNoteToken(cur, prevM));
+          if (j > i) groupSpanMs += curGap + curDur;
+          j++;
+        }
+
+        if (speedGroup.length >= 2) {
+          beatUnits.push([
+            { swaraShort: '[', swaraTamil: '[', octave: 0 },
+            ...speedGroup,
+            { swaraShort: ']', swaraTamil: ']', octave: 0 },
+          ]);
+          i = j;
+          if (beatUnits.length >= 1200) break;
+          continue;
         }
       }
 
-      if (tokens.length >= 1200) break;
+      const prevM = i > 0 ? cleaned[i - 1].midi : undefined;
+      beatUnits.push([buildNoteToken(ev, prevM)]);
+
+      if (!ev.isPassing) {
+        if (dur >= beatMs * 1.8) {
+          beatUnits.push([{ swaraShort: ';', swaraTamil: ';', octave: 0 }]);
+        } else if (dur >= beatMs * 0.9) {
+          beatUnits.push([{ swaraShort: ',', swaraTamil: ',', octave: 0 }]);
+        }
+      }
+
+      i++;
+      if (beatUnits.length >= 1200) break;
     }
 
     const barSize =
@@ -1080,8 +1333,9 @@ export class LiveAudioMusicAnalyzer {
         : 4;
 
     const bars: CarnaticNotationBar[] = [];
-    for (let i = 0; i < tokens.length; i += barSize) {
-      bars.push({ tokens: tokens.slice(i, i + barSize) });
+    for (let b = 0; b < beatUnits.length; b += barSize) {
+      const flatTokens = beatUnits.slice(b, b + barSize).flat();
+      bars.push({ tokens: flatTokens });
     }
     return bars;
   }
@@ -1101,13 +1355,14 @@ export class LiveAudioMusicAnalyzer {
         // Preserve exact lyric intervals up to 2.8s; compress long instrumental interludes to 1 bar
         cursorMs += rawGap > 2800 ? barPauseMs : rawGap;
       }
-      const minNoteMs = ev.isPassing ? 60 : 100;
+      const minNoteMs = this.plainVocalMode ? (ev.isPassing ? 40 : 50) : ev.isPassing ? 60 : 100;
       const durMs = Math.max(minNoteMs, ev.endMs - ev.startMs);
       notes.push({
         midi: ev.midi,
         pc: ev.pc,
         startMs: Math.round(cursorMs),
         endMs: Math.round(cursorMs + durMs),
+        gamaka: classifyEventGamaka(ev),
       });
       cursorMs += durMs;
     }
@@ -1164,11 +1419,19 @@ export class LiveAudioMusicAnalyzer {
 
     const { ragam, activeSwaras } = this.selectStableRagam(relChroma);
     const { bpm, timeSignature } = this.estimateTempoAndMeter();
-    const vocalNotationBars = this.buildVocalNotationBars(tonicPc, bpm, timeSignature);
+    const allowedIntervals = new Set(ragam.intervals);
+    const vocalNotationBars = this.buildVocalNotationBars(
+      tonicPc,
+      bpm,
+      timeSignature,
+      allowedIntervals
+    );
     const vocalNotes = this.buildNormalizedVocalNotes(bpm);
 
     const measuredHz =
-      this.tonicHzCount >= 3
+      this.forcedTonicHz !== null && this.forcedTonicHz > 0
+        ? Math.round(this.forcedTonicHz)
+        : this.tonicHzCount >= 3
         ? Math.round(this.tonicHzAccumulator / this.tonicHzCount)
         : Math.round(sruthi.baseHz);
 
