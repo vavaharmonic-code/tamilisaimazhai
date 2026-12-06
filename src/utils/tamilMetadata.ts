@@ -100,6 +100,11 @@ export function formatSongTitle(rawTitle: string): string {
   const cleaned = stripThirdPartyWatermarks(
     rawTitle.replace(/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i, '')
   )
+    .replace(
+      /^\s*tamil\s+old\s+songs\s*[-–—_|\s]*(?:70s\s*[-–—_\s]*80s\s*(?:special\s*)?[-–—_|\s]*)?/i,
+      ''
+    )
+    .replace(/\b(audio\s+vol)\b/gi, 'Audio Vol')
     .replace(/\s*[-–—_]+\s*ARR\b/gi, '')
     .replace(/\s*[\(\[]\s*ARR\s*[\)\]]/gi, '')
     .replace(/\bARR\s*[-–—_]+\s*/gi, '')
