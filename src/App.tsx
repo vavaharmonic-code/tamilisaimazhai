@@ -45,7 +45,7 @@ const LAST_CATEGORY_KEY = 'isaimazhai_last_category';
 const LAST_DEVOTIONAL_SUB_KEY = 'isaimazhai_last_devotional_sub';
 const LAST_SONG_KEY = 'isaimazhai_last_song_id';
 
-type SongCategoryId = 'new' | 'old' | 'classic' | 'devotional' | 'developer';
+type SongCategoryId = 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'developer';
 type DevotionalSubId = 'hindu' | 'islamic' | 'christian';
 
 const DEVOTIONAL_FOLDER_MAP: Record<DevotionalSubId, string> = {
@@ -62,6 +62,7 @@ function readSavedCategory(): SongCategoryId | null {
       saved === 'old' ||
       saved === 'classic' ||
       saved === 'devotional' ||
+      saved === 'ragam' ||
       saved === 'developer'
     ) {
       return saved;

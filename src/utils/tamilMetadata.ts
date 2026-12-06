@@ -194,7 +194,13 @@ export function inferTamilMetadata(fileName: string, folderPath: string) {
   let movie = '';
 
   const dashParts = cleaned.split(/\s+-\s+/);
-  if (dashParts.length >= 2) {
+  const isCollectionOrVolume =
+    dashParts.length >= 3 ||
+    /\b(vol|volume|part|disc|cd|side|track|special|jukebox|hits|nonstop|medley)\b/i.test(cleaned) ||
+    /^(tamil\s+(old|new|classic|islamic|christian|hindu|devotional)\s+songs?|old\s+songs?)$/i.test(
+      dashParts[0]?.trim() || ''
+    );
+  if (dashParts.length >= 2 && !isCollectionOrVolume) {
     title = dashParts[0].trim();
     const tail = dashParts.slice(1).join(' - ').trim();
     // Avoid using composer acronym (like "Arr") as the movie name

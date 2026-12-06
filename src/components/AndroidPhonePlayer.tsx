@@ -117,9 +117,9 @@ interface AndroidPhonePlayerProps {
   onCacheOffline: (song: Song) => void;
   onOpenCreatePlaylist: () => void;
   onRequestDeletePlaylist: (playlist: Playlist) => void;
-  selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | 'developer' | null;
+  selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'developer' | null;
   onSelectCategory: (
-    category: 'new' | 'old' | 'classic' | 'devotional' | 'developer' | null
+    category: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'developer' | null
   ) => void;
   refreshTrigger?: number;
 }
@@ -1339,6 +1339,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               { id: 'old', label: 'Old', image: '/assets/categories/old.png?v=2' },
               { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png?v=2' },
               { id: 'devotional', label: 'Devotional', image: '/assets/categories/devotional.png?v=2' },
+              { id: 'ragam', label: 'Ragam', image: '/assets/categories/ragam.png?v=3' },
               { id: 'developer', label: 'Developer', image: '/assets/categories/developer.png?v=2' },
             ] as const
           ).map((cat) => {

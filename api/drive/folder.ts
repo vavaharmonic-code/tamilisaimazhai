@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 
 const DEFAULT_PUBLIC_FOLDER_IDS = [
+  '1rNa6yt9imW5GziIaCMKwL90udEHnd9Bf',
   '1iqIDiHuplQJillm-OveSo4_KcxFQmuKK',
   '15irKq7_P9-jACpcvV7U7vm-GcoMCGBTV',
 ];
