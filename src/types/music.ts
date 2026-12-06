@@ -137,6 +137,7 @@ export interface SongRagamAnalysis {
   activeSwaras: string[];
   vocalSwaraWeights: number[];
   vocalActiveSwaras: string[];
+  vocalActiveSwarasTamil: string[];
   vocalNotationBars: CarnaticNotationBar[];
   vocalNoteCount: number;
   currentVocalSwara: string | null;

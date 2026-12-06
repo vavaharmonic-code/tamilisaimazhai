@@ -14,6 +14,7 @@ import { Song, SongRagamAnalysis, ThemeDefinition } from '../types/music';
 import { downloadCarnaticSwaraSheetPng } from '../utils/carnaticPngExport';
 import {
   findCuratedSongRagam,
+  formatSwarasInTamil,
   isMedleyOrGenericTrack,
 } from '../utils/ragamKnowledge';
 import { formatSongTitle } from '../utils/tamilMetadata';
@@ -132,14 +133,17 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
     curatedRagam?.raagamEnglish ||
     aiInsight?.raagamEnglish ||
     (hasLiveSamples ? activeAnalysis!.raagamEnglish : '');
-  const arohanam =
+  const arohanamRaw =
     curatedRagam?.arohanam ||
     aiInsight?.arohanam ||
     (hasLiveSamples ? activeAnalysis!.arohanam : undefined);
-  const avarohanam =
+  const avarohanamRaw =
     curatedRagam?.avarohanam ||
     aiInsight?.avarohanam ||
     (hasLiveSamples ? activeAnalysis!.avarohanam : undefined);
+
+  const arohanamTamil = arohanamRaw ? formatSwarasInTamil(arohanamRaw) : undefined;
+  const avarohanamTamil = avarohanamRaw ? formatSwarasInTamil(avarohanamRaw) : undefined;
 
   const timeSignature = hasLiveTempo
     ? activeAnalysis!.timeSignature
@@ -159,16 +163,13 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
   const tempoBpm = hasLiveTempo ? activeAnalysis!.tempoBpm : aiInsight?.tempoBpm || 0;
   const tempoLabelTamil = hasLiveTempo
     ? activeAnalysis!.tempoLabelTamil
-    : tempoBpm > 0
-    ? `${tempoBpm} ${TA.ragam.bpmUnit}`
     : isPlaying
     ? TA.ragam.detecting
     : '';
 
-  const vocalActiveSwaras = activeAnalysis?.vocalActiveSwaras ?? [];
+  const vocalActiveSwarasTamil = activeAnalysis?.vocalActiveSwarasTamil ?? [];
   const vocalNotationBars = activeAnalysis?.vocalNotationBars ?? [];
   const isVocalActive = Boolean(viewMode === 'current' && activeAnalysis?.isVocalActive);
-  const currentVocalSwara = activeAnalysis?.currentVocalSwara ?? null;
   const currentVocalSwaraTamil = activeAnalysis?.currentVocalSwaraTamil ?? null;
   const canDownloadPng = Boolean(
     activeSong && (hasLiveSamples || vocalNotationBars.length > 0 || curatedRagam || aiInsight)
@@ -182,8 +183,8 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
         song: activeSong,
         raagamTamil,
         raagamEnglish,
-        arohanam,
-        avarohanam,
+        arohanam: arohanamRaw,
+        avarohanam: avarohanamRaw,
         timeSignature,
         taalamTamil,
         sruthiKattai,
@@ -362,174 +363,178 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
                     color: theme.accentText,
                   }}
                 >
-                  {isPlaying ? 'நிறுத்து' : 'Play'}
+                  {isPlaying ? TA.ragam.pauseBtn : TA.ragam.playBtn}
                 </button>
               )}
             </div>
 
-            {/* 4 Clean Borderless Rounded Boxes: Raagam, Time Signature, Sruthi, Tempo */}
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* Stacked Top-to-Bottom Borderless Rounded Boxes (Pure Tamil) */}
+            <div className="flex flex-col gap-2.5">
+              {/* 1. Raagam */}
               <div
                 className="rounded-2xl p-3 flex flex-col gap-1"
                 style={{ backgroundColor: theme.surfaceElevated }}
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10.5px] font-semibold" style={{ color: theme.textMuted }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
                     {TA.ragam.raagamLabel}
                   </span>
                   {(isLoadingAi || (isPlaying && !hasLiveSamples && viewMode === 'current')) && (
-                    <Loader2 className="w-3 h-3 animate-spin" style={{ color: theme.accent }} />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: theme.accent }} />
                   )}
                 </div>
-                <div className="text-[15px] font-bold leading-snug break-words">
-                  {raagamTamil}
-                </div>
-                {raagamEnglish && (
-                  <div className="text-[11px] font-medium" style={{ color: theme.accent }}>
-                    {raagamEnglish}
-                  </div>
-                )}
-                {arohanam && (
+                <div className="text-base font-bold leading-snug">{raagamTamil}</div>
+                {arohanamTamil && (
                   <div
-                    className="text-[9.5px] font-mono-num leading-tight pt-0.5"
-                    style={{ color: theme.textMuted }}
-                  >
-                    <div>↑ {arohanam}</div>
-                    {avarohanam && <div>↓ {avarohanam}</div>}
-                  </div>
-                )}
-              </div>
-
-              <div
-                className="rounded-2xl p-3 flex flex-col gap-1"
-                style={{ backgroundColor: theme.surfaceElevated }}
-              >
-                <span className="text-[10.5px] font-semibold" style={{ color: theme.textMuted }}>
-                  {TA.ragam.timeSignatureLabel}
-                </span>
-                <div className="text-[17px] font-bold font-mono-num leading-snug">
-                  {timeSignature}
-                </div>
-                {taalamTamil && (
-                  <div className="text-[11px] font-medium" style={{ color: theme.accent }}>
-                    {taalamTamil}
-                  </div>
-                )}
-              </div>
-
-              <div
-                className="rounded-2xl p-3 flex flex-col gap-1"
-                style={{ backgroundColor: theme.surfaceElevated }}
-              >
-                <span className="text-[10.5px] font-semibold" style={{ color: theme.textMuted }}>
-                  {TA.ragam.sruthiLabel}
-                </span>
-                <div className="text-[15px] font-bold leading-snug">{sruthiKattai}</div>
-                {sruthiNote && (
-                  <div
-                    className="text-[11px] font-semibold font-mono-num"
+                    className="text-[11px] leading-snug pt-0.5 flex flex-col gap-0.5"
                     style={{ color: theme.accent }}
                   >
-                    {sruthiNote}
-                    {sruthiHz ? ` • ~${sruthiHz} Hz` : ''}
+                    <span>↑ {arohanamTamil}</span>
+                    {avarohanamTamil && <span>↓ {avarohanamTamil}</span>}
                   </div>
                 )}
               </div>
 
+              {/* 2. Time Signature */}
               <div
-                className="rounded-2xl p-3 flex flex-col gap-1"
+                className="rounded-2xl p-3 flex items-center justify-between gap-3"
                 style={{ backgroundColor: theme.surfaceElevated }}
               >
-                <span className="text-[10.5px] font-semibold" style={{ color: theme.textMuted }}>
-                  {TA.ragam.tempoLabel}
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                    {TA.ragam.timeSignatureLabel}
+                  </span>
+                  {taalamTamil && (
+                    <span className="text-sm font-bold">{taalamTamil}</span>
+                  )}
+                </div>
+                <span
+                  className="text-lg font-bold font-mono-num shrink-0"
+                  style={{ color: theme.accent }}
+                >
+                  {timeSignature}
                 </span>
-                <div className="text-[17px] font-bold font-mono-num leading-snug">
+              </div>
+
+              {/* 3. Sruthi */}
+              <div
+                className="rounded-2xl p-3 flex items-center justify-between gap-3"
+                style={{ backgroundColor: theme.surfaceElevated }}
+              >
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                    {TA.ragam.sruthiLabel}
+                  </span>
+                  <span className="text-sm font-bold">{sruthiKattai}</span>
+                </div>
+                {sruthiHz && (
+                  <span
+                    className="text-xs font-semibold font-mono-num shrink-0"
+                    style={{ color: theme.accent }}
+                  >
+                    ~{sruthiHz} {TA.ragam.hzUnit}
+                  </span>
+                )}
+              </div>
+
+              {/* 4. Tempo */}
+              <div
+                className="rounded-2xl p-3 flex items-center justify-between gap-3"
+                style={{ backgroundColor: theme.surfaceElevated }}
+              >
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                    {TA.ragam.tempoLabel}
+                  </span>
+                  {tempoLabelTamil && (
+                    <span className="text-sm font-bold">{tempoLabelTamil}</span>
+                  )}
+                </div>
+                <span
+                  className="text-base font-bold font-mono-num shrink-0"
+                  style={{ color: theme.accent }}
+                >
                   {tempoBpm > 0
                     ? `${tempoBpm} ${TA.ragam.bpmUnit}`
                     : isPlaying && viewMode === 'current'
                     ? TA.ragam.detecting
                     : '—'}
+                </span>
+              </div>
+
+              {/* 5. Vocal-Only Captured Swaras Box (pure Tamil, borderless rounded rectangle) */}
+              <div
+                className="rounded-2xl p-3 flex flex-col gap-2"
+                style={{ backgroundColor: theme.surfaceElevated }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                    {TA.ragam.swarasLabel}
+                  </span>
+
+                  {isVocalActive && currentVocalSwaraTamil ? (
+                    <span
+                      className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: `${theme.accent}24`,
+                        color: theme.accent,
+                      }}
+                    >
+                      {TA.ragam.vocalNow}: {currentVocalSwaraTamil}
+                    </span>
+                  ) : vocalActiveSwarasTamil.length > 0 ? (
+                    <span
+                      className="text-[11px] font-semibold truncate"
+                      style={{ color: theme.accent }}
+                    >
+                      {vocalActiveSwarasTamil.join(' ')}
+                    </span>
+                  ) : null}
                 </div>
-                {tempoLabelTamil && (
-                  <div className="text-[11px] font-medium" style={{ color: theme.accent }}>
-                    {tempoLabelTamil}
+
+                {vocalNotationBars.length > 0 ? (
+                  <div
+                    className="rounded-xl p-2.5 max-h-40 overflow-y-auto isai-scroll text-xs leading-relaxed"
+                    style={{ backgroundColor: theme.surface }}
+                  >
+                    <div className="flex flex-wrap gap-x-2 gap-y-1.5">
+                      {vocalNotationBars.map((bar, barIdx) => (
+                        <span key={barIdx} className="inline-flex items-center gap-1">
+                          <span style={{ color: theme.textMuted }}>|</span>
+                          {bar.tokens.map((tok, tIdx) => (
+                            <span
+                              key={tIdx}
+                              className="font-semibold"
+                              style={{
+                                color:
+                                  tok.swaraTamil === ',' || tok.swaraTamil === ';'
+                                    ? theme.textMuted
+                                    : theme.textPrimary,
+                              }}
+                            >
+                              {tok.swaraTamil}
+                              {tok.octave === 1 ? '˙' : tok.octave === -1 ? '.' : ''}
+                            </span>
+                          ))}
+                        </span>
+                      ))}
+                      <span style={{ color: theme.accent }}>||</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className="rounded-xl px-3 py-3 text-[11.5px] text-center"
+                    style={{
+                      backgroundColor: theme.surface,
+                      color: theme.textMuted,
+                    }}
+                  >
+                    {isPlaying && viewMode === 'current'
+                      ? TA.ragam.waitingForVocal
+                      : TA.ragam.noVocalNotesYet}
                   </div>
                 )}
               </div>
-            </div>
-
-            {/* Simple Vocal-Only Captured Swaras Box (rounded rectangle without outline) */}
-            <div
-              className="rounded-2xl p-3 flex flex-col gap-2"
-              style={{ backgroundColor: theme.surfaceElevated }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
-                  {TA.ragam.swarasLabel}
-                </span>
-
-                {isVocalActive && currentVocalSwaraTamil && currentVocalSwara ? (
-                  <span
-                    className="text-[10.5px] font-bold px-2 py-0.5 rounded-full"
-                    style={{
-                      backgroundColor: `${theme.accent}24`,
-                      color: theme.accent,
-                    }}
-                  >
-                    {TA.ragam.vocalNow}: {currentVocalSwaraTamil} ({currentVocalSwara})
-                  </span>
-                ) : vocalActiveSwaras.length > 0 ? (
-                  <span
-                    className="text-[10.5px] font-mono-num font-semibold truncate"
-                    style={{ color: theme.accent }}
-                  >
-                    {vocalActiveSwaras.join(' ')}
-                  </span>
-                ) : null}
-              </div>
-
-              {vocalNotationBars.length > 0 ? (
-                <div
-                  className="rounded-xl p-2.5 max-h-36 overflow-y-auto isai-scroll font-mono-num text-xs leading-relaxed"
-                  style={{ backgroundColor: theme.surface }}
-                >
-                  <div className="flex flex-wrap gap-x-2 gap-y-1.5">
-                    {vocalNotationBars.map((bar, barIdx) => (
-                      <span key={barIdx} className="inline-flex items-center gap-1">
-                        <span style={{ color: theme.textMuted }}>|</span>
-                        {bar.tokens.map((tok, tIdx) => (
-                          <span
-                            key={tIdx}
-                            style={{
-                              color:
-                                tok.swaraShort === ',' || tok.swaraShort === ';'
-                                  ? theme.textMuted
-                                  : theme.textPrimary,
-                            }}
-                            title={tok.swaraTamil}
-                          >
-                            {tok.swaraShort}
-                            {tok.octave === 1 ? '˙' : tok.octave === -1 ? '.' : ''}
-                          </span>
-                        ))}
-                      </span>
-                    ))}
-                    <span style={{ color: theme.accent }}>||</span>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  className="rounded-xl px-3 py-3 text-[11.5px] text-center"
-                  style={{
-                    backgroundColor: theme.surface,
-                    color: theme.textMuted,
-                  }}
-                >
-                  {isPlaying && viewMode === 'current'
-                    ? TA.ragam.waitingForVocal
-                    : TA.ragam.noVocalNotesYet}
-                </div>
-              )}
             </div>
 
             {/* Download Carnatic Swaras PNG + Close */}

@@ -29,8 +29,8 @@ const MIN_FLUX_SPAN_MS = 2600;
 const FLUX_WINDOW_MS = 9500;
 const RESAMPLE_DT_SEC = 0.04; // 25 Hz uniform grid
 const MIN_CHROMA_SAMPLES_FOR_LOCK = 40; // ~2.0s of active non-silent audio
-const VOCAL_ACTIVE_HOLD_MS = 380;
-const VOCAL_MIN_STREAK_FRAMES = 3; // Require >= 150ms sustained pitch to reject instrumental spikes
+const VOCAL_ACTIVE_HOLD_MS = 450;
+const VOCAL_MIN_STREAK_FRAMES = 2; // Require >= 100ms sustained pitch to reject transient hits
 
 function interpolateArray(arr: number[], indexFloat: number): number {
   if (indexFloat < 0 || indexFloat >= arr.length - 1) return 0;
@@ -263,54 +263,71 @@ export class LiveAudioMusicAnalyzer {
     vocalSideAnalyser: AnalyserNode | null,
     nowMs: number
   ): { pc: number; freq: number; confidence: number } | null {
-    if (!vocalAnalyser) {
-      this.vocalCandidateMidi = null;
-      this.vocalCandidateStreak = 0;
-      return null;
-    }
-
-    const vFft = vocalAnalyser.fftSize;
-    const vBins = vocalAnalyser.frequencyBinCount;
-    const sampleRate = vocalAnalyser.context.sampleRate || 48000;
-
-    if (this.vocalTime.length !== vFft) {
-      this.vocalTime = new Float32Array(vFft);
-    }
-    if (this.vocalFreqDb.length !== vBins) {
-      this.vocalFreqDb = new Float32Array(vBins);
-    }
-
-    vocalAnalyser.getFloatTimeDomainData(this.vocalTime);
-
-    let midSq = 0;
-    for (let i = 0; i < vFft; i += 2) {
-      const s = this.vocalTime[i];
-      midSq += s * s;
-    }
-    const midRms = Math.sqrt(midSq / (vFft / 2));
-    if (!Number.isFinite(midRms) || midRms < 0.01) {
-      this.vocalCandidateMidi = null;
-      this.vocalCandidateStreak = 0;
-      return null;
-    }
-
-    // Center-channel stereo isolation: reject wide instruments & stereo reverb
+    let activeTime = this.timeData;
+    let activeFreq = this.freqDb;
+    let activeFft = this.timeData.length;
+    let activeSampleRate = vocalAnalyser?.context.sampleRate || 48000;
     let centerRatio = 1.0;
-    if (vocalSideAnalyser) {
-      const sFft = vocalSideAnalyser.fftSize;
-      if (this.sideTime.length !== sFft) {
-        this.sideTime = new Float32Array(sFft);
+
+    if (vocalAnalyser) {
+      const vFft = vocalAnalyser.fftSize;
+      const vBins = vocalAnalyser.frequencyBinCount;
+      activeSampleRate = vocalAnalyser.context.sampleRate || 48000;
+
+      if (this.vocalTime.length !== vFft) {
+        this.vocalTime = new Float32Array(vFft);
       }
-      vocalSideAnalyser.getFloatTimeDomainData(this.sideTime);
-      let sideSq = 0;
-      for (let i = 0; i < sFft; i += 2) {
-        const s = this.sideTime[i];
-        sideSq += s * s;
+      if (this.vocalFreqDb.length !== vBins) {
+        this.vocalFreqDb = new Float32Array(vBins);
       }
-      const sideRms = Math.sqrt(sideSq / (sFft / 2));
-      if (Math.abs(midRms - sideRms) > 0.03 * midRms) {
-        centerRatio = midRms / (midRms + sideRms + 1e-9);
-        if (centerRatio < 0.63) {
+
+      vocalAnalyser.getFloatTimeDomainData(this.vocalTime);
+
+      let midSq = 0;
+      for (let i = 0; i < vFft; i += 2) {
+        const s = this.vocalTime[i];
+        midSq += s * s;
+      }
+      const midRms = Math.sqrt(midSq / (vFft / 2));
+
+      if (Number.isFinite(midRms) && midRms >= 0.0035) {
+        // Use filtered center vocal buffer
+        vocalAnalyser.getFloatFrequencyData(this.vocalFreqDb);
+        activeTime = this.vocalTime;
+        activeFreq = this.vocalFreqDb;
+        activeFft = vFft;
+
+        if (vocalSideAnalyser) {
+          const sFft = vocalSideAnalyser.fftSize;
+          if (this.sideTime.length !== sFft) {
+            this.sideTime = new Float32Array(sFft);
+          }
+          vocalSideAnalyser.getFloatTimeDomainData(this.sideTime);
+          let sideSq = 0;
+          for (let i = 0; i < sFft; i += 2) {
+            const s = this.sideTime[i];
+            sideSq += s * s;
+          }
+          const sideRms = Math.sqrt(sideSq / (sFft / 2));
+          if (Math.abs(midRms - sideRms) > 0.03 * midRms) {
+            centerRatio = midRms / (midRms + sideRms + 1e-9);
+            // Only reject strictly wide-panned stereo accompaniment
+            if (centerRatio < 0.46) {
+              this.vocalCandidateMidi = null;
+              this.vocalCandidateStreak = 0;
+              return null;
+            }
+          }
+        }
+      } else {
+        // Mobile browser safety fallback when splitter node doesn't pass audio
+        let rawSq = 0;
+        for (let i = 0; i < this.timeData.length; i += 2) {
+          const s = this.timeData[i];
+          rawSq += s * s;
+        }
+        const rawRms = Math.sqrt(rawSq / (this.timeData.length / 2));
+        if (!Number.isFinite(rawRms) || rawRms < 0.005) {
           this.vocalCandidateMidi = null;
           this.vocalCandidateStreak = 0;
           return null;
@@ -318,19 +335,24 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    // Strict YIN CMNDF monophonic vocal pitch [130 Hz .. 780 Hz]
-    const yin = this.detectVocalYin(this.vocalTime, sampleRate);
+    if (activeFft === 0) {
+      this.vocalCandidateMidi = null;
+      this.vocalCandidateStreak = 0;
+      return null;
+    }
+
+    // YIN CMNDF monophonic vocal pitch [130 Hz .. 780 Hz]
+    const yin = this.detectVocalYin(activeTime, activeSampleRate);
     if (!yin) {
       this.vocalCandidateMidi = null;
       this.vocalCandidateStreak = 0;
       return null;
     }
 
-    // Verify vocal vowel harmonic overtones and comb-to-background ratio (rejects flutes & dense chords)
-    vocalAnalyser.getFloatFrequencyData(this.vocalFreqDb);
-    const binHz = sampleRate / vFft;
-    const harmonicScore = this.verifyVocalHarmonics(this.vocalFreqDb, binHz, yin.freq);
-    if (harmonicScore < 0.6) {
+    // Verify vocal vowel harmonic overtones (rejects pure sub-bass, drums & dense unvoiced noise)
+    const binHz = activeSampleRate / activeFft;
+    const harmonicScore = this.verifyVocalHarmonics(activeFreq, binHz, yin.freq);
+    if (harmonicScore < 0.36) {
       this.vocalCandidateMidi = null;
       this.vocalCandidateStreak = 0;
       return null;
@@ -339,16 +361,17 @@ export class LiveAudioMusicAnalyzer {
     const midi = 69 + 12 * Math.log2(yin.freq / 440);
     const nearestMidi = Math.round(midi);
     const centsOff = Math.abs(midi - nearestMidi) * 100;
-    if (centsOff > 34) {
+    if (centsOff > 40) {
       return null;
     }
 
-    // Require >= 3 consecutive matching frames (~150ms) so transient instrumental hits never record
+    // Require >= 2 consecutive frames within +-1 semitone (handles vibrato/gamakas while rejecting spikes)
     if (
       this.vocalCandidateMidi !== null &&
-      Math.abs(this.vocalCandidateMidi - nearestMidi) === 0
+      Math.abs(this.vocalCandidateMidi - nearestMidi) <= 1
     ) {
       this.vocalCandidateStreak++;
+      this.vocalCandidateMidi = nearestMidi;
     } else {
       this.vocalCandidateMidi = nearestMidi;
       this.vocalCandidateStreak = 1;
@@ -409,13 +432,20 @@ export class LiveAudioMusicAnalyzer {
     }
 
     let runningSum = 0;
+    let bestTau = -1;
+    let bestVal = 1.0;
     for (let tau = 1; tau <= maxLag; tau++) {
       runningSum += this.yinDiff[tau];
-      this.yinDiff[tau] =
+      const cmndf =
         runningSum > 1e-12 ? (this.yinDiff[tau] * tau) / runningSum : 1.0;
+      this.yinDiff[tau] = cmndf;
+      if (tau >= minLag && cmndf < bestVal) {
+        bestVal = cmndf;
+        bestTau = tau;
+      }
     }
 
-    const THRESHOLD = 0.12;
+    const THRESHOLD = 0.23;
     let chosenTau = -1;
     let chosenVal = 1.0;
 
@@ -430,7 +460,14 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    if (chosenTau < 0) return null;
+    if (chosenTau < 0) {
+      if (bestTau > 0 && bestVal < 0.28) {
+        chosenTau = bestTau;
+        chosenVal = bestVal;
+      } else {
+        return null;
+      }
+    }
 
     let refinedTau = chosenTau;
     if (chosenTau > minLag && chosenTau < maxLag) {
@@ -487,18 +524,18 @@ export class LiveAudioMusicAnalyzer {
     const h4 = harmonicEnergyNear(f0 * 4);
 
     // Reject instruments whose fundamental is buried below upper partials
-    if (h1.maxDb < peakDb - 14) return 0;
+    if (h1.maxDb < peakDb - 18) return 0;
 
     // Require harmonic-comb prominence over background instrumentation
     const harmonicSum = h1.energy + h2.energy + h3.energy + h4.energy;
     const combRatio = harmonicSum / totalBandEnergy;
-    if (combRatio < 0.34) return 0;
+    if (combRatio < 0.14) return 0;
 
     // Sung vowels must show overtone richness (unlike pure flute sine tones)
-    let score = combRatio * 0.45;
-    if (f0 * 2 <= 2350 && h2.maxDb >= peakDb - 20) score += 0.32;
-    if (f0 * 3 <= 2350 && h3.maxDb >= peakDb - 24) score += 0.28;
-    if (f0 * 2 > 2350 && h1.maxDb >= peakDb - 6) score += 0.4;
+    let score = Math.min(0.45, combRatio * 0.9);
+    if (f0 * 2 <= 2350 && h2.maxDb >= peakDb - 26) score += 0.35;
+    if (f0 * 3 <= 2350 && h3.maxDb >= peakDb - 30) score += 0.3;
+    if (f0 * 2 > 2350 && h1.maxDb >= peakDb - 8) score += 0.45;
 
     return Math.min(1.0, score);
   }
@@ -915,6 +952,9 @@ export class LiveAudioMusicAnalyzer {
     const vocalActiveSwaras = SWARA_LABELS_SHORT.filter(
       (_, idx) => vocalSwaraWeights[idx] >= 18
     );
+    const vocalActiveSwarasTamil = SWARA_LABELS_TAMIL.filter(
+      (_, idx) => vocalSwaraWeights[idx] >= 18
+    );
 
     const isVocalActive =
       isAnalyzing &&
@@ -955,6 +995,7 @@ export class LiveAudioMusicAnalyzer {
       activeSwaras,
       vocalSwaraWeights,
       vocalActiveSwaras,
+      vocalActiveSwarasTamil,
       vocalNotationBars,
       vocalNoteCount: this.vocalEvents.length,
       currentVocalSwara,

@@ -336,29 +336,51 @@ export function isMedleyOrGenericTrack(title: string, fileName: string): boolean
   );
 }
 
+export function formatSwarasInTamil(notation: string): string {
+  const map: Record<string, string> = {
+    S: 'ச',
+    R1: 'ரி1',
+    R2: 'ரி2',
+    R3: 'ரி3',
+    G1: 'க1',
+    G2: 'க2',
+    G3: 'க3',
+    M1: 'ம1',
+    M2: 'ம2',
+    P: 'ப',
+    D1: 'த1',
+    D2: 'த2',
+    D3: 'த3',
+    N1: 'நி1',
+    N2: 'நி2',
+    N3: 'நி3',
+  };
+  return notation.replace(/\b(R[123]|G[123]|M[12]|D[123]|N[123]|S|P)\b/g, (m) => map[m] ?? m);
+}
+
 export function getTempoLabelTamil(bpm: number): string {
   if (!bpm || bpm <= 0) return 'கணிக்கிறது...';
-  if (bpm < 76) return 'விளம்ப காலம் (Slow)';
-  if (bpm <= 108) return 'மத்திம காலம் (Medium)';
-  if (bpm <= 136) return 'துரித காலம் (Fast)';
-  return 'அதி துரித காலம் (Very Fast)';
+  if (bpm < 76) return 'விளம்ப காலம்';
+  if (bpm <= 108) return 'மத்திம காலம்';
+  if (bpm <= 136) return 'துரித காலம்';
+  return 'அதி துரித காலம்';
 }
 
 export function getTaalamForTimeSignature(ts: string): string {
   switch (ts) {
     case '3/4':
-      return 'ரூபக தாளம் (Rupaka)';
+      return 'ரூபக தாளம்';
     case '6/8':
-      return 'திஸ்ர நடை (Tisra 6/8)';
+      return 'திஸ்ர நடை';
     case '7/8':
-      return 'மிஸ்ர சாபு (Misra Chapu)';
+      return 'மிஸ்ர சாபு தாளம்';
     case '5/8':
-      return 'கண்ட சாபு (Khanda Chapu)';
+      return 'கண்ட சாபு தாளம்';
     case '2/4':
-      return 'ஏக / ஆதி தாளம் (2/4)';
+      return 'ஏக தாளம்';
     case '4/4':
     default:
-      return 'ஆதி தாளம் (Adi Taalam)';
+      return 'ஆதி தாளம்';
   }
 }
 
