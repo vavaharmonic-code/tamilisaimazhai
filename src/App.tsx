@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LogOut, RefreshCw, X } from 'lucide-react';
 import { AndroidPhonePlayer } from './components/AndroidPhonePlayer';
+import { CaptureModal } from './components/CaptureModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RagamInfoModal } from './components/RagamInfoModal';
 import { SongListSection } from './components/SongListSection';
@@ -47,7 +48,7 @@ const LAST_CATEGORY_KEY = 'isaimazhai_last_category';
 const LAST_DEVOTIONAL_SUB_KEY = 'isaimazhai_last_devotional_sub';
 const LAST_SONG_KEY = 'isaimazhai_last_song_id';
 
-type SongCategoryId = 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'developer';
+type SongCategoryId = 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'capture' | 'developer';
 type DevotionalSubId = 'hindu' | 'islamic' | 'christian';
 
 const DEVOTIONAL_FOLDER_MAP: Record<DevotionalSubId, string> = {
@@ -129,6 +130,7 @@ export default function App() {
 
   const [editingSong, setEditingSong] = useState<Song | null>(null);
   const [ragamModalOpen, setRagamModalOpen] = useState(false);
+  const [captureModalOpen, setCaptureModalOpen] = useState(false);
   const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
   const [deletePlaylistTarget, setDeletePlaylistTarget] = useState<Playlist | null>(null);
 
@@ -330,7 +332,13 @@ export default function App() {
   const handleSelectCategory = useCallback(
     (category: SongCategoryId | null) => {
       if (category === 'ragam') {
+        setCaptureModalOpen(false);
         setRagamModalOpen((prev) => !prev);
+        return;
+      }
+      if (category === 'capture') {
+        setRagamModalOpen(false);
+        setCaptureModalOpen((prev) => !prev);
         return;
       }
       setSelectedCategory(category);
@@ -566,6 +574,7 @@ export default function App() {
       !player.isPlaying ||
       !player.currentSongId ||
       ragamModalOpen ||
+      captureModalOpen ||
       isExited ||
       Boolean(editingSong) ||
       createPlaylistOpen ||
@@ -655,6 +664,7 @@ export default function App() {
     classicSongs,
     devotionalCatalogs,
     ragamModalOpen,
+    captureModalOpen,
     songs,
   ]);
 
@@ -1046,6 +1056,7 @@ export default function App() {
           downloadingIds={downloadingIds}
           selectedCategory={selectedCategory}
           isRagamModalOpen={ragamModalOpen}
+          isCaptureModalOpen={captureModalOpen}
           onSelectCategory={handleSelectCategory}
           refreshTrigger={refreshTrigger}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
@@ -1117,16 +1128,26 @@ export default function App() {
         />
       </main>
 
-      {/* Modals for Metadata Tagging, Ragam Details & Playlists */}
+      {/* Modals for Metadata Tagging, Ragam Details, Mic Capture & Playlists */}
       <RagamInfoModal
         theme={theme}
         open={ragamModalOpen}
         currentSong={player.currentSong}
         isPlaying={player.isPlaying}
         musicAnalysis={player.musicAnalysis}
-        completedAnalysis={player.completedSongAnalysis}
         onTogglePlayPause={() => void player.togglePlayPause()}
         onClose={() => setRagamModalOpen(false)}
+      />
+
+      <CaptureModal
+        theme={theme}
+        open={captureModalOpen}
+        onBeforeStartCapture={() => {
+          if (player.isPlaying) {
+            void player.togglePlayPause();
+          }
+        }}
+        onClose={() => setCaptureModalOpen(false)}
       />
 
       <SongTagModal

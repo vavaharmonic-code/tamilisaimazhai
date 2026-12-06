@@ -8,6 +8,7 @@ import {
   Heart,
   ListMusic,
   Loader2,
+  Mic,
   Music2,
   Pause,
   Play,
@@ -117,10 +118,11 @@ interface AndroidPhonePlayerProps {
   onCacheOffline: (song: Song) => void;
   onOpenCreatePlaylist: () => void;
   onRequestDeletePlaylist: (playlist: Playlist) => void;
-  selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'developer' | null;
+  selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'capture' | 'developer' | null;
   isRagamModalOpen?: boolean;
+  isCaptureModalOpen?: boolean;
   onSelectCategory: (
-    category: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'developer' | null
+    category: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'capture' | 'developer' | null
   ) => void;
   refreshTrigger?: number;
 }
@@ -168,6 +170,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   onRequestDeletePlaylist,
   selectedCategory,
   isRagamModalOpen = false,
+  isCaptureModalOpen = false,
   onSelectCategory,
   refreshTrigger = 0,
 }) => {
@@ -1342,18 +1345,23 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png?v=2' },
               { id: 'devotional', label: 'Devotional', image: '/assets/categories/devotional.png?v=2' },
               { id: 'ragam', label: 'Ragam', image: '/assets/categories/ragam.png?v=3' },
+              { id: 'capture', label: 'Capture', image: '' },
               { id: 'developer', label: 'Developer', image: '/assets/categories/developer.png?v=2' },
             ] as const
           ).map((cat) => {
             const active =
-              cat.id === 'ragam' ? Boolean(isRagamModalOpen) : selectedCategory === cat.id;
+              cat.id === 'ragam'
+                ? Boolean(isRagamModalOpen)
+                : cat.id === 'capture'
+                ? Boolean(isCaptureModalOpen)
+                : selectedCategory === cat.id;
             return (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() =>
-                  cat.id === 'ragam'
-                    ? onSelectCategory('ragam')
+                  cat.id === 'ragam' || cat.id === 'capture'
+                    ? onSelectCategory(cat.id)
                     : onSelectCategory(selectedCategory === cat.id ? null : cat.id)
                 }
                 className="group flex flex-col items-center gap-1 p-1 rounded-2xl cursor-pointer touch-manipulation focus-visible:outline-none transition-transform duration-200 active:scale-95 shrink-0"
@@ -1382,13 +1390,17 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         : '0 6px 14px rgba(0, 0, 0, 0.25)',
                     }}
                   >
-                    {cat.image && (
+                    {cat.image ? (
                       <img
                         src={cat.image}
                         alt={cat.label}
                         draggable={false}
                         className="w-full h-full object-cover block pointer-events-none"
                       />
+                    ) : (
+                      <span className="w-full h-full flex items-center justify-center">
+                        <Mic className="w-6 h-6 sm:w-7 sm:h-7 text-white drop-shadow" />
+                      </span>
                     )}
                     {/* Diagonal Glass Specular Gloss Overlay on Selected Circle */}
                     {active && (

@@ -322,7 +322,7 @@ export async function downloadSwarasRingtoneMp3(params: {
   for (const n of trimmedNotes) {
     const startSec = Math.max(0.02, n.startMs / 1000);
     const durSec = Math.max(0.14, Math.min(2.5, (n.endMs - n.startMs) / 1000));
-    const freq = midiToHz(Math.max(45, Math.min(88, n.midi)));
+    const freq = midiToHz(Math.max(36, Math.min(88, n.midi)));
     scheduleInstrumentNote(offlineCtx, masterCompressor, freq, startSec, durSec, instrument);
   }
 

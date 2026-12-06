@@ -48,6 +48,8 @@ function medianInt(values: number[]): number {
 }
 
 export class LiveAudioMusicAnalyzer {
+  private readonly plainVocalMode: boolean;
+
   private freqDb = new Float32Array(0);
   private timeData = new Float32Array(0);
   private prevMag = new Float32Array(0);
@@ -57,6 +59,13 @@ export class LiveAudioMusicAnalyzer {
   private vocalFreqDb = new Float32Array(0);
   private sideTime = new Float32Array(0);
   private yinDiff = new Float32Array(700);
+
+  constructor(options?: { plainVocalMode?: boolean }) {
+    this.plainVocalMode = Boolean(options?.plainVocalMode);
+    if (this.plainVocalMode) {
+      this.yinDiff = new Float32Array(800);
+    }
+  }
 
   // Cumulative chromagram across the song
   private chromaAccum = new Float64Array(12);
@@ -161,7 +170,8 @@ export class LiveAudioMusicAnalyzer {
       sumSq += s * s;
     }
     const rms = Math.sqrt(sumSq / (fftSize / 2));
-    if (!Number.isFinite(rms) || rms < 0.004) {
+    const minRms = this.plainVocalMode ? 0.0008 : 0.004;
+    if (!Number.isFinite(rms) || rms < minRms) {
       this.vocalCandidateMidi = null;
       this.vocalCandidateStreak = 0;
       return false;
@@ -240,8 +250,10 @@ export class LiveAudioMusicAnalyzer {
     );
 
     if (vocalDetection !== null) {
-      frameChroma[vocalDetection.pc] +=
-        Math.max(framePeak, 0.08) * 0.9 * vocalDetection.confidence;
+      const vocalBoost = this.plainVocalMode
+        ? Math.max(framePeak, 0.25) * 2.4 * vocalDetection.confidence
+        : Math.max(framePeak, 0.08) * 0.9 * vocalDetection.confidence;
+      frameChroma[vocalDetection.pc] += vocalBoost;
 
       if (this.stableTonicPc !== null && vocalDetection.pc === this.stableTonicPc) {
         let folded = vocalDetection.freq;
@@ -250,7 +262,7 @@ export class LiveAudioMusicAnalyzer {
         this.tonicHzAccumulator += folded;
         this.tonicHzCount++;
       }
-    } else {
+    } else if (!this.plainVocalMode) {
       const f0 = this.detectFundamental(this.timeData, sampleRate);
       if (f0 !== null) {
         const midi = 69 + 12 * Math.log2(f0.freq / 440);
@@ -265,7 +277,9 @@ export class LiveAudioMusicAnalyzer {
       if (frameChroma[i] > frameMax) frameMax = frameChroma[i];
     }
 
-    if (frameMax > 0) {
+    const shouldUpdateChroma =
+      frameMax > 0 && (!this.plainVocalMode || vocalDetection !== null);
+    if (shouldUpdateChroma) {
       const effectiveN = Math.min(this.sampleCount, 1000);
       const alpha = 1 / (effectiveN + 1);
       for (let i = 0; i < 12; i++) {
@@ -274,7 +288,9 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    this.sampleCount++;
+    if (!this.plainVocalMode || vocalDetection !== null) {
+      this.sampleCount++;
+    }
     return true;
   }
 
@@ -371,7 +387,7 @@ export class LiveAudioMusicAnalyzer {
 
     const binHz = activeSampleRate / activeFft;
 
-    // Octave-corrected YIN CMNDF monophonic vocal pitch [135 Hz .. 740 Hz]
+    // Octave-corrected YIN CMNDF monophonic vocal pitch (male+female 75..950Hz in plainVocalMode)
     const yin = this.detectVocalYin(activeTime, activeSampleRate, activeFreq, binHz);
     if (!yin) {
       this.vocalCandidateMidi = null;
@@ -381,7 +397,7 @@ export class LiveAudioMusicAnalyzer {
 
     // Verify vocal harmonic overtones
     const harmonicScore = this.verifyVocalHarmonics(activeFreq, binHz, yin.freq);
-    if (harmonicScore < 0.4) {
+    if (harmonicScore < (this.plainVocalMode ? 0.32 : 0.4)) {
       this.vocalCandidateMidi = null;
       this.vocalCandidateStreak = 0;
       return null;
@@ -390,18 +406,21 @@ export class LiveAudioMusicAnalyzer {
     const midi = 69 + 12 * Math.log2(yin.freq / 440);
     let nearestMidi = Math.round(midi);
     const centsOff = Math.abs(midi - nearestMidi) * 100;
-    if (centsOff > 38) {
+    if (centsOff > (this.plainVocalMode ? 45 : 38)) {
       return null;
     }
+
+    const minOctMidi = this.plainVocalMode ? 38 : 48;
+    const maxOctMidi = this.plainVocalMode ? 82 : 79;
 
     // Unwrap sudden +-12 octave jumps within an active vocal phrase
     if (mediaMs - this.lastVoicedMediaMs > 480) {
       this.recentVocalMidis = [];
     } else if (this.recentVocalMidis.length >= 2) {
       const phraseMed = medianInt(this.recentVocalMidis);
-      if (Math.abs(nearestMidi - 12 - phraseMed) <= 5 && nearestMidi - 12 >= 48) {
+      if (Math.abs(nearestMidi - 12 - phraseMed) <= 5 && nearestMidi - 12 >= minOctMidi) {
         nearestMidi -= 12;
-      } else if (Math.abs(nearestMidi + 12 - phraseMed) <= 5 && nearestMidi + 12 <= 79) {
+      } else if (Math.abs(nearestMidi + 12 - phraseMed) <= 5 && nearestMidi + 12 <= maxOctMidi) {
         nearestMidi += 12;
       }
     }
@@ -496,12 +515,18 @@ export class LiveAudioMusicAnalyzer {
     freqDb: Float32Array,
     binHz: number
   ): { freq: number; aperiodicity: number } | null {
+    const minHz = this.plainVocalMode ? 75 : 135;
+    const maxHz = this.plainVocalMode ? 950 : 740;
     const winLen = Math.min(1024, Math.floor(buf.length / 2));
     const offset = Math.floor((buf.length - winLen * 2) / 2);
-    const minLag = Math.max(8, Math.floor(sampleRate / 740));
+    const minLag = Math.max(8, Math.floor(sampleRate / maxHz));
     const maxLag = Math.min(
       this.yinDiff.length - 2,
-      Math.min(winLen - 2, Math.ceil(sampleRate / 135))
+      Math.min(
+        winLen - 2,
+        buf.length - offset - winLen - 1,
+        Math.ceil(sampleRate / minHz)
+      )
     );
     if (maxLag <= minLag) return null;
 
@@ -529,7 +554,7 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    const THRESHOLD = 0.20;
+    const THRESHOLD = this.plainVocalMode ? 0.24 : 0.20;
     let chosenTau = -1;
     let chosenVal = 1.0;
 
@@ -545,7 +570,7 @@ export class LiveAudioMusicAnalyzer {
     }
 
     if (chosenTau < 0) {
-      if (bestTau > 0 && bestVal < 0.25) {
+      if (bestTau > 0 && bestVal < (this.plainVocalMode ? 0.30 : 0.25)) {
         chosenTau = bestTau;
         chosenVal = bestVal;
       } else {
@@ -585,7 +610,7 @@ export class LiveAudioMusicAnalyzer {
     }
 
     const freq = sampleRate / refinedTau;
-    if (!Number.isFinite(freq) || freq < 135 || freq > 740) return null;
+    if (!Number.isFinite(freq) || freq < minHz || freq > maxHz) return null;
     return { freq, aperiodicity: chosenVal };
   }
 
@@ -594,7 +619,8 @@ export class LiveAudioMusicAnalyzer {
     binHz: number,
     f0: number
   ): number {
-    const minB = Math.max(1, Math.floor(130 / binHz));
+    const floorHz = this.plainVocalMode ? 70 : 130;
+    const minB = Math.max(1, Math.floor(floorHz / binHz));
     const maxB = Math.min(freqDb.length - 2, Math.ceil(2400 / binHz));
 
     let peakDb = -100;
@@ -602,12 +628,12 @@ export class LiveAudioMusicAnalyzer {
     for (let b = minB; b <= maxB; b++) {
       const db = freqDb[b];
       if (db > peakDb) peakDb = db;
-      if (db > -80) totalBandEnergy += Math.pow(10, db / 10);
+      if (db > -86) totalBandEnergy += Math.pow(10, db / 10);
     }
-    if (peakDb < -64 || totalBandEnergy <= 0) return 0;
+    if (peakDb < (this.plainVocalMode ? -76 : -64) || totalBandEnergy <= 0) return 0;
 
     const harmonicEnergyNear = (targetHz: number): { maxDb: number; energy: number } => {
-      if (targetHz > 2350 || targetHz < 120) return { maxDb: -100, energy: 0 };
+      if (targetHz > 2350 || targetHz < floorHz) return { maxDb: -100, energy: 0 };
       const center = Math.round(targetHz / binHz);
       const tol = Math.max(1, Math.round((targetHz * 0.035) / binHz));
       const lo = Math.max(minB, center - tol);
@@ -617,7 +643,7 @@ export class LiveAudioMusicAnalyzer {
       for (let b = lo; b <= hi; b++) {
         const db = freqDb[b];
         if (db > best) best = db;
-        if (db > -80) energy += Math.pow(10, db / 10);
+        if (db > -86) energy += Math.pow(10, db / 10);
       }
       return { maxDb: best, energy };
     };
@@ -628,18 +654,18 @@ export class LiveAudioMusicAnalyzer {
     const h4 = harmonicEnergyNear(f0 * 4);
 
     // Reject instruments whose fundamental is buried below upper partials
-    if (h1.maxDb < peakDb - 18) return 0;
+    if (h1.maxDb < peakDb - (this.plainVocalMode ? 22 : 18)) return 0;
 
     // Require harmonic-comb prominence over background instrumentation
     const harmonicSum = h1.energy + h2.energy + h3.energy + h4.energy;
     const combRatio = harmonicSum / totalBandEnergy;
-    if (combRatio < 0.14) return 0;
+    if (combRatio < (this.plainVocalMode ? 0.1 : 0.14)) return 0;
 
-    // Sung vowels must show overtone richness (unlike pure flute sine tones)
     let score = Math.min(0.45, combRatio * 0.9);
     if (f0 * 2 <= 2350 && h2.maxDb >= peakDb - 26) score += 0.35;
     if (f0 * 3 <= 2350 && h3.maxDb >= peakDb - 30) score += 0.3;
     if (f0 * 2 > 2350 && h1.maxDb >= peakDb - 8) score += 0.45;
+    if (this.plainVocalMode && h1.maxDb >= peakDb - 10) score += 0.25;
 
     return Math.min(1.0, score);
   }
@@ -707,9 +733,10 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
+    const lockSamples = this.plainVocalMode ? 24 : MIN_CHROMA_SAMPLES_FOR_LOCK;
     if (
       this.stableTonicPc !== null &&
-      this.sampleCount >= MIN_CHROMA_SAMPLES_FOR_LOCK &&
+      this.sampleCount >= lockSamples &&
       bestPc !== this.stableTonicPc &&
       bestScore < currentScore * 1.22
     ) {
@@ -765,7 +792,8 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    if (this.sampleCount < MIN_CHROMA_SAMPLES_FOR_LOCK) {
+    const lockSamples = this.plainVocalMode ? 24 : MIN_CHROMA_SAMPLES_FOR_LOCK;
+    if (this.sampleCount < lockSamples) {
       return { ragam: bestRagam, activeSwaras };
     }
 
@@ -887,7 +915,8 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    if (bestRawAcf >= 0.22) {
+    const acfGate = this.plainVocalMode ? 0.14 : 0.22;
+    if (bestRawAcf >= acfGate) {
       let refinedLag = bestLag;
       if (bestLag > minLag && bestLag < maxLag) {
         const y0 = acf[bestLag - 1];
@@ -929,7 +958,7 @@ export class LiveAudioMusicAnalyzer {
 
     const activeBpm = this.stableBpm ?? 0;
 
-    if (activeBpm > 0 && bestRawAcf >= 0.22) {
+    if (activeBpm > 0 && bestRawAcf >= acfGate) {
       const beatLag = 60 / (activeBpm * RESAMPLE_DT_SEC);
       if (gridLen >= beatLag * 4.5) {
         const s2 = interpolateArray(acf, beatLag * 2);
