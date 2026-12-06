@@ -106,7 +106,7 @@ export function downloadSwarasMidi(params: {
 
   for (const n of notes) {
     const startTick = Math.max(0, msToTicks(n.startMs));
-    const minDurTicks = 120;
+    const minDurTicks = 75;
     const endTick = Math.max(startTick + minDurTicks, msToTicks(n.endMs));
     const midiNote = Math.max(36, Math.min(96, Math.round(n.midi)));
 

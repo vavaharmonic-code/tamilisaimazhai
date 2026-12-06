@@ -201,52 +201,59 @@ export function useAudioPlayer({
       source.connect(analysisAnalyser);
       analysisAnalyser.connect(silentGain);
 
-      // Center-channel (Mid vs Side) + vocal band-pass [110..2200 Hz] for vocal-only swara capture
+      // Center-channel (Mid vs Side) + vocal band-pass [145..1900 Hz] + 450Hz presence boost
       const splitter = ctx.createChannelSplitter(2);
       const midGainL = ctx.createGain();
       const midGainR = ctx.createGain();
-      midGainL.gain.value = 0.5;
-      midGainR.gain.value = 0.5;
+      midGainL.gain.value = 0.707;
+      midGainR.gain.value = 0.707;
 
       const sideGainL = ctx.createGain();
       const sideGainR = ctx.createGain();
-      sideGainL.gain.value = 0.5;
-      sideGainR.gain.value = -0.5;
+      sideGainL.gain.value = 0.707;
+      sideGainR.gain.value = -0.707;
 
       const vocalHp = ctx.createBiquadFilter();
       vocalHp.type = 'highpass';
-      vocalHp.frequency.value = 130;
+      vocalHp.frequency.value = 145;
       vocalHp.Q.value = 0.707;
+
+      const vocalPeak = ctx.createBiquadFilter();
+      vocalPeak.type = 'peaking';
+      vocalPeak.frequency.value = 450;
+      vocalPeak.Q.value = 0.7;
+      vocalPeak.gain.value = 4;
 
       const vocalLp = ctx.createBiquadFilter();
       vocalLp.type = 'lowpass';
-      vocalLp.frequency.value = 2400;
+      vocalLp.frequency.value = 1900;
       vocalLp.Q.value = 0.707;
 
       const sideHp = ctx.createBiquadFilter();
       sideHp.type = 'highpass';
-      sideHp.frequency.value = 130;
+      sideHp.frequency.value = 145;
       sideHp.Q.value = 0.707;
 
       const sideLp = ctx.createBiquadFilter();
       sideLp.type = 'lowpass';
-      sideLp.frequency.value = 2400;
+      sideLp.frequency.value = 1900;
       sideLp.Q.value = 0.707;
 
       const vocalAnalyser = ctx.createAnalyser();
       vocalAnalyser.fftSize = 4096;
-      vocalAnalyser.smoothingTimeConstant = 0.35;
+      vocalAnalyser.smoothingTimeConstant = 0.25;
 
       const vocalSideAnalyser = ctx.createAnalyser();
       vocalSideAnalyser.fftSize = 2048;
-      vocalSideAnalyser.smoothingTimeConstant = 0.35;
+      vocalSideAnalyser.smoothingTimeConstant = 0.25;
 
       source.connect(splitter);
       splitter.connect(midGainL, 0);
       splitter.connect(midGainR, 1);
       midGainL.connect(vocalHp);
       midGainR.connect(vocalHp);
-      vocalHp.connect(vocalLp);
+      vocalHp.connect(vocalPeak);
+      vocalPeak.connect(vocalLp);
       vocalLp.connect(vocalAnalyser);
       vocalAnalyser.connect(silentGain);
 
@@ -743,11 +750,16 @@ export function useAudioPlayer({
     const emitEveryTicks = fastAnalysisUpdates ? 4 : 20;
     const timer = window.setInterval(() => {
       const now = performance.now();
+      const mediaMs =
+        audioRef.current && Number.isFinite(audioRef.current.currentTime)
+          ? audioRef.current.currentTime * 1000
+          : now;
       const updated = musicAnalyzerRef.current.processFrame(
         analysisAnalyserRef.current,
         now,
         vocalAnalyserRef.current,
-        vocalSideAnalyserRef.current
+        vocalSideAnalyserRef.current,
+        mediaMs
       );
       if (!updated) return;
       ticks++;
