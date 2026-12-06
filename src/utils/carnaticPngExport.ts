@@ -65,7 +65,7 @@ function formatBarString(bar: CarnaticNotationBar, lang: 'en' | 'ta'): string {
   return bar.tokens
     .map((t) => {
       const sym = lang === 'ta' ? t.swaraTamil : t.swaraShort;
-      if (sym === ',' || sym === ';') return sym;
+      if (sym === ',' || sym === ';' || sym === '-' || sym === '–') return sym;
       if (t.octave === 1) return `${sym}\u02D9`; // dot above
       if (t.octave === -1) return `${sym}.`;
       return sym;
@@ -258,7 +258,7 @@ export async function downloadCarnaticSwaraSheetPng(
   ctx.fillStyle = theme.textMuted;
   ctx.font = '500 16px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
   ctx.fillText(
-    'Notation Guide:   , = 1 beat sustain   •   ; = 2+ beats sustain   •   | = Avartanam bar   •   ˙ / . = Tara / Mandra octave',
+    'Notation Guide:   , = 1 beat sustain   •   ; = 2+ beats sustain   •   - = Lyric rest/interval   •   | = Bar   •   ˙ / . = High/Low octave',
     PAD,
     y + 24
   );

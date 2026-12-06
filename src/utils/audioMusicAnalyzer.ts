@@ -24,6 +24,7 @@ interface VocalSwaraEvent {
   pc: number;
   startMs: number;
   endMs: number;
+  isPassing?: boolean;
 }
 
 const MIN_FLUX_SPAN_MS = 2600;
@@ -78,6 +79,8 @@ export class LiveAudioMusicAnalyzer {
   private vocalCandidateMidi: number | null = null;
   private vocalCandidateStreak = 0;
   private vocalStreakStartMediaMs = 0;
+  private skippedTransitionMidi: number | null = null;
+  private skippedTransitionMs = 0;
   private recentVocalMidis: number[] = [];
   private lastVoicedMediaMs = 0;
   private lastVocalPc: number | null = null;
@@ -109,6 +112,8 @@ export class LiveAudioMusicAnalyzer {
     this.vocalCandidateMidi = null;
     this.vocalCandidateStreak = 0;
     this.vocalStreakStartMediaMs = 0;
+    this.skippedTransitionMidi = null;
+    this.skippedTransitionMs = 0;
     this.recentVocalMidis = [];
     this.lastVoicedMediaMs = 0;
     this.lastVocalPc = null;
@@ -415,12 +420,16 @@ export class LiveAudioMusicAnalyzer {
     }
 
     if (this.vocalCandidateStreak < VOCAL_MIN_STREAK_FRAMES) {
+      if (yin.aperiodicity <= 0.16 && harmonicScore >= 0.45) {
+        this.skippedTransitionMidi = nearestMidi;
+        this.skippedTransitionMs = mediaMs;
+      }
       return null;
     }
 
     this.lastVoicedMediaMs = mediaMs;
     this.recentVocalMidis.push(nearestMidi);
-    if (this.recentVocalMidis.length > 5) {
+    if (this.recentVocalMidis.length > 3) {
       this.recentVocalMidis.shift();
     }
     const smoothedMidi =
@@ -442,9 +451,34 @@ export class LiveAudioMusicAnalyzer {
     if (lastEv && lastEv.midi === smoothedMidi && mediaMs - lastEv.endMs <= 160) {
       lastEv.endMs = Math.max(lastEv.endMs, mediaMs);
     } else {
-      const safeStart = lastEv
+      let safeStart = lastEv
         ? Math.max(lastEv.endMs, Math.min(this.vocalStreakStartMediaMs, mediaMs))
         : Math.max(0, this.vocalStreakStartMediaMs);
+
+      // If jumping across a wide interval (>= 3 semitones), preserve any captured passing vocal transition note
+      if (
+        lastEv &&
+        this.skippedTransitionMidi !== null &&
+        Math.abs(smoothedMidi - lastEv.midi) >= 3 &&
+        mediaMs - this.skippedTransitionMs <= 220
+      ) {
+        const lo = Math.min(lastEv.midi, smoothedMidi);
+        const hi = Math.max(lastEv.midi, smoothedMidi);
+        if (this.skippedTransitionMidi > lo && this.skippedTransitionMidi < hi) {
+          const transStart = lastEv.endMs;
+          const transEnd = Math.max(transStart + 60, safeStart);
+          this.vocalEvents.push({
+            midi: this.skippedTransitionMidi,
+            pc: ((this.skippedTransitionMidi % 12) + 12) % 12,
+            startMs: transStart,
+            endMs: transEnd,
+            isPassing: true,
+          });
+          safeStart = Math.max(transEnd, safeStart);
+        }
+      }
+      this.skippedTransitionMidi = null;
+
       this.vocalEvents.push({
         midi: smoothedMidi,
         pc,
@@ -944,7 +978,8 @@ export class LiveAudioMusicAnalyzer {
     const cleaned: VocalSwaraEvent[] = [];
     for (const ev of this.vocalEvents) {
       const dur = ev.endMs - ev.startMs;
-      if (dur < 85 && this.vocalEvents.length > 3) continue;
+      if (!ev.isPassing && dur < 85 && this.vocalEvents.length > 3) continue;
+      if (ev.isPassing && dur < 50) continue;
       const prev = cleaned[cleaned.length - 1];
       if (prev && prev.midi === ev.midi && ev.startMs - prev.endMs <= 120) {
         prev.endMs = Math.max(prev.endMs, ev.endMs);
@@ -970,7 +1005,18 @@ export class LiveAudioMusicAnalyzer {
     const beatMs = 60000 / Math.max(55, bpm || 96);
     const tokens: CarnaticNotationToken[] = [];
 
-    for (const ev of cleaned) {
+    for (let i = 0; i < cleaned.length; i++) {
+      const ev = cleaned[i];
+      if (i > 0) {
+        const gapMs = Math.max(0, ev.startMs - cleaned[i - 1].endMs);
+        if (gapMs >= beatMs * 1.55) {
+          tokens.push({ swaraShort: '-', swaraTamil: '–', octave: 0 });
+          tokens.push({ swaraShort: '-', swaraTamil: '–', octave: 0 });
+        } else if (gapMs >= beatMs * 0.65) {
+          tokens.push({ swaraShort: '-', swaraTamil: '–', octave: 0 });
+        }
+      }
+
       const relIdx = (ev.pc - tonicPc + 12) % 12;
       const octave: -1 | 0 | 1 =
         ev.midi <= medianMidi - 7 ? -1 : ev.midi >= medianMidi + 7 ? 1 : 0;
@@ -982,10 +1028,12 @@ export class LiveAudioMusicAnalyzer {
       });
 
       const dur = ev.endMs - ev.startMs;
-      if (dur >= beatMs * 1.8) {
-        tokens.push({ swaraShort: ';', swaraTamil: ';', octave: 0 });
-      } else if (dur >= beatMs * 0.9) {
-        tokens.push({ swaraShort: ',', swaraTamil: ',', octave: 0 });
+      if (!ev.isPassing) {
+        if (dur >= beatMs * 1.8) {
+          tokens.push({ swaraShort: ';', swaraTamil: ';', octave: 0 });
+        } else if (dur >= beatMs * 0.9) {
+          tokens.push({ swaraShort: ',', swaraTamil: ',', octave: 0 });
+        }
       }
 
       if (tokens.length >= 1200) break;
@@ -1013,7 +1061,7 @@ export class LiveAudioMusicAnalyzer {
     const cleaned = this.getCleanedVocalEvents();
     if (cleaned.length === 0) return [];
 
-    const barPauseMs = Math.round(2 * (60000 / Math.max(60, bpm || 96)));
+    const barPauseMs = Math.round(4 * (60000 / Math.max(60, bpm || 96)));
     const notes: VocalSwaraNote[] = [];
     let cursorMs = 0;
 
@@ -1021,10 +1069,11 @@ export class LiveAudioMusicAnalyzer {
       const ev = cleaned[i];
       if (i > 0) {
         const rawGap = Math.max(0, ev.startMs - cleaned[i - 1].endMs);
-        // Preserve exact short/medium pauses; compress long instrumental breaks (> 1.8s)
-        cursorMs += rawGap > 1800 ? barPauseMs : rawGap;
+        // Preserve exact lyric intervals up to 2.8s; compress long instrumental interludes to 1 bar
+        cursorMs += rawGap > 2800 ? barPauseMs : rawGap;
       }
-      const durMs = Math.max(100, ev.endMs - ev.startMs);
+      const minNoteMs = ev.isPassing ? 60 : 100;
+      const durMs = Math.max(minNoteMs, ev.endMs - ev.startMs);
       notes.push({
         midi: ev.midi,
         pc: ev.pc,

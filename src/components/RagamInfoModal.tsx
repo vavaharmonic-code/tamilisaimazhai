@@ -561,7 +561,9 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
                               className="font-semibold"
                               style={{
                                 color:
-                                  tok.swaraTamil === ',' || tok.swaraTamil === ';'
+                                  tok.swaraTamil === ',' ||
+                                  tok.swaraTamil === ';' ||
+                                  tok.swaraTamil === '–'
                                     ? theme.textMuted
                                     : theme.textPrimary,
                               }}
