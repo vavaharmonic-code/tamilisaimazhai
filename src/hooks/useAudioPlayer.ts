@@ -59,6 +59,10 @@ export function useAudioPlayer({
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [spectrumBars, setSpectrumBars] = useState<number[]>(Array(16).fill(12));
   const [musicAnalysis, setMusicAnalysis] = useState<SongRagamAnalysis | null>(null);
+  const [completedSongAnalysis, setCompletedSongAnalysis] = useState<{
+    song: Song;
+    analysis: SongRagamAnalysis;
+  } | null>(null);
 
   const currentSong = currentSongId ? songsById.get(currentSongId) ?? null : null;
 
@@ -211,22 +215,22 @@ export function useAudioPlayer({
 
       const vocalHp = ctx.createBiquadFilter();
       vocalHp.type = 'highpass';
-      vocalHp.frequency.value = 110;
+      vocalHp.frequency.value = 130;
       vocalHp.Q.value = 0.707;
 
       const vocalLp = ctx.createBiquadFilter();
       vocalLp.type = 'lowpass';
-      vocalLp.frequency.value = 2200;
+      vocalLp.frequency.value = 2400;
       vocalLp.Q.value = 0.707;
 
       const sideHp = ctx.createBiquadFilter();
       sideHp.type = 'highpass';
-      sideHp.frequency.value = 110;
+      sideHp.frequency.value = 130;
       sideHp.Q.value = 0.707;
 
       const sideLp = ctx.createBiquadFilter();
       sideLp.type = 'lowpass';
-      sideLp.frequency.value = 2200;
+      sideLp.frequency.value = 2400;
       sideLp.Q.value = 0.707;
 
       const vocalAnalyser = ctx.createAnalyser();
@@ -623,6 +627,23 @@ export function useAudioPlayer({
       }
     };
     const handleEnded = () => {
+      const activeId = queueIdsRef.current[currentIndexRef.current];
+      const endedSong = activeId ? songsByIdRef.current.get(activeId) : undefined;
+      if (endedSong && musicAnalyzerRef.current.getSampleCount() >= 20) {
+        const finalSnap = musicAnalyzerRef.current.getSnapshot(
+          endedSong.id,
+          false,
+          performance.now(),
+          true
+        );
+        musicAnalysisCacheRef.current.set(endedSong.id, finalSnap);
+        setMusicAnalysis(finalSnap);
+        setCompletedSongAnalysis({ song: endedSong, analysis: finalSnap });
+        if (finalSnap.vocalNoteCount > 0) {
+          onNotifyRef.current(TA.ragam.songCompletedReady, 'info');
+        }
+      }
+
       if (repeatRef.current === 'one') {
         audio.currentTime = 0;
         audio.play().catch(() => {});
@@ -810,6 +831,7 @@ export function useAudioPlayer({
     sleepTimerMin,
     spectrumBars,
     musicAnalysis,
+    completedSongAnalysis,
     playSong,
     restoreSong,
     togglePlayPause,

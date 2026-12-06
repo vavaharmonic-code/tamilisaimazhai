@@ -110,6 +110,16 @@ export interface DriveScanProgress {
   currentFolder: string;
 }
 
+export interface CarnaticNotationToken {
+  swaraShort: string; // e.g. 'S', 'R2', 'G3', ',', ';'
+  swaraTamil: string; // e.g. 'ச', 'ரி2', 'க3', ',', ';'
+  octave: -1 | 0 | 1; // -1 Mandra, 0 Madhya, 1 Tara
+}
+
+export interface CarnaticNotationBar {
+  tokens: CarnaticNotationToken[];
+}
+
 export interface SongRagamAnalysis {
   songId: string;
   raagamTamil: string;
@@ -127,9 +137,12 @@ export interface SongRagamAnalysis {
   activeSwaras: string[];
   vocalSwaraWeights: number[];
   vocalActiveSwaras: string[];
+  vocalNotationBars: CarnaticNotationBar[];
+  vocalNoteCount: number;
   currentVocalSwara: string | null;
   currentVocalSwaraTamil: string | null;
   isVocalActive: boolean;
+  isCompleted?: boolean;
   source: 'live' | 'ai+live' | 'ai';
   isAnalyzing: boolean;
   sampleCount: number;

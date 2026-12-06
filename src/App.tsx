@@ -1038,6 +1038,7 @@ export default function App() {
         currentSong={player.currentSong}
         isPlaying={player.isPlaying}
         musicAnalysis={player.musicAnalysis}
+        completedAnalysis={player.completedSongAnalysis}
         onTogglePlayPause={() => void player.togglePlayPause()}
         onClose={() => setRagamModalOpen(false)}
       />
