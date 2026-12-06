@@ -5,7 +5,6 @@ import {
   Heart,
   ListPlus,
   Loader2,
-  Music2,
   Pause,
   Play,
   Plus,
@@ -14,9 +13,8 @@ import {
 } from 'lucide-react';
 import { TA } from '../constants/i18n';
 import { prefetchPublicDriveSong } from '../services/driveApi';
-import { Playlist, Song, SongRagamAnalysis, ThemeDefinition } from '../types/music';
+import { Playlist, Song, ThemeDefinition } from '../types/music';
 import { formatSongTitle } from '../utils/tamilMetadata';
-import { RagamInfoPanel } from './RagamInfoPanel';
 
 interface SongListSectionProps {
   theme: ThemeDefinition;
@@ -44,9 +42,6 @@ interface SongListSectionProps {
   devotionalSub: 'hindu' | 'islamic' | 'christian' | null;
   onSelectDevotionalSub: (sub: 'hindu' | 'islamic' | 'christian') => void;
   scrollToPlayingTrigger?: number;
-  isRagamView?: boolean;
-  currentSong?: Song | null;
-  musicAnalysis?: SongRagamAnalysis | null;
 }
 
 export const SongListSection: React.FC<SongListSectionProps> = ({
@@ -75,14 +70,10 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
   devotionalSub,
   onSelectDevotionalSub,
   scrollToPlayingTrigger = 0,
-  isRagamView = false,
-  currentSong = null,
-  musicAnalysis = null,
 }) => {
   const [menuSongId, setMenuSongId] = useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const activeRowRef = useRef<HTMLDivElement>(null);
-  const showingRagam = isRagamView && !showFavoritesOnly;
 
   const queueIds = useMemo(() => songs.map((s) => s.id), [songs]);
 
@@ -120,20 +111,11 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
         style={{ borderColor: theme.border }}
       >
         <h2
-          className="font-display text-[13.5px] sm:text-[14.5px] font-bold font-mono-num tracking-tight whitespace-nowrap inline-flex items-center gap-1.5"
+          className="font-display text-[13.5px] sm:text-[14.5px] font-bold font-mono-num tracking-tight whitespace-nowrap"
           style={{ color: theme.accent }}
           aria-live="polite"
         >
-          {showingRagam ? (
-            <>
-              <Music2 className="w-4 h-4 shrink-0" />
-              <span>{TA.ragam.headerTitle}</span>
-            </>
-          ) : (
-            <>
-              {songs.length} {TA.songList.countUnit}
-            </>
-          )}
+          {songs.length} {TA.songList.countUnit}
         </h2>
 
         <button
@@ -198,20 +180,12 @@ export const SongListSection: React.FC<SongListSectionProps> = ({
         </div>
       )}
 
-      {/* Independently Scrolling Song List / Ragam Info Area (Player Above Stays Fixed/Sticky) */}
+      {/* Independently Scrolling Song List Area (Player Above Stays Fixed/Sticky) */}
       <div
         ref={scrollContainerRef}
         className="flex-1 min-h-0 overflow-y-auto isai-scroll overscroll-contain"
       >
-        {showingRagam ? (
-          <RagamInfoPanel
-            theme={theme}
-            currentSong={currentSong}
-            isPlaying={isPlaying}
-            musicAnalysis={musicAnalysis}
-            onTogglePlayPause={onTogglePlayPause}
-          />
-        ) : showDevotionalSubMenu && !showFavoritesOnly && !devotionalSub ? (
+        {showDevotionalSubMenu && !showFavoritesOnly && !devotionalSub ? (
           <div className="h-full min-h-[120px] py-10 px-5 flex items-center justify-center text-center">
             <p className="text-xs sm:text-[13px] font-medium" style={{ color: theme.textMuted }}>
               {TA.songList.devotionalPrompt}

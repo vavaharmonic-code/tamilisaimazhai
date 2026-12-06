@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LogOut, RefreshCw, X } from 'lucide-react';
 import { AndroidPhonePlayer } from './components/AndroidPhonePlayer';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { RagamInfoModal } from './components/RagamInfoModal';
 import { SongListSection } from './components/SongListSection';
 import {
   CreatePlaylistModal,
@@ -62,7 +63,6 @@ function readSavedCategory(): SongCategoryId | null {
       saved === 'old' ||
       saved === 'classic' ||
       saved === 'devotional' ||
-      saved === 'ragam' ||
       saved === 'developer'
     ) {
       return saved;
@@ -115,6 +115,7 @@ export default function App() {
   const restoredLastSongRef = useRef<boolean>(false);
 
   const [editingSong, setEditingSong] = useState<Song | null>(null);
+  const [ragamModalOpen, setRagamModalOpen] = useState(false);
   const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
   const [deletePlaylistTarget, setDeletePlaylistTarget] = useState<Playlist | null>(null);
 
@@ -273,6 +274,10 @@ export default function App() {
 
   const handleSelectCategory = useCallback(
     (category: SongCategoryId | null) => {
+      if (category === 'ragam') {
+        setRagamModalOpen((prev) => !prev);
+        return;
+      }
       setSelectedCategory(category);
       setShowFavoritesOnly(false);
       try {
@@ -468,7 +473,7 @@ export default function App() {
     if (
       !player.isPlaying ||
       !player.currentSongId ||
-      selectedCategory === 'ragam' ||
+      ragamModalOpen ||
       isExited ||
       Boolean(editingSong) ||
       createPlaylistOpen ||
@@ -553,7 +558,7 @@ export default function App() {
     deletePlaylistTarget,
     activeListSongs,
     devotionalCatalogs,
-    selectedCategory,
+    ragamModalOpen,
     songs,
   ]);
 
@@ -942,6 +947,7 @@ export default function App() {
           isOnline={isOnline}
           downloadingIds={downloadingIds}
           selectedCategory={selectedCategory}
+          isRagamModalOpen={ragamModalOpen}
           onSelectCategory={handleSelectCategory}
           refreshTrigger={refreshTrigger}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
@@ -995,9 +1001,6 @@ export default function App() {
           devotionalSub={devotionalSub}
           onSelectDevotionalSub={handleSelectDevotionalSub}
           scrollToPlayingTrigger={scrollToPlayingTrigger}
-          isRagamView={selectedCategory === 'ragam'}
-          currentSong={player.currentSong}
-          musicAnalysis={player.musicAnalysis}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
           onTogglePlayPause={() => void player.togglePlayPause()}
           onToggleFavorite={handleToggleFavorite}
@@ -1014,7 +1017,17 @@ export default function App() {
         />
       </main>
 
-      {/* Modals for Metadata Tagging & Playlists */}
+      {/* Modals for Metadata Tagging, Ragam Details & Playlists */}
+      <RagamInfoModal
+        theme={theme}
+        open={ragamModalOpen}
+        currentSong={player.currentSong}
+        isPlaying={player.isPlaying}
+        musicAnalysis={player.musicAnalysis}
+        onTogglePlayPause={() => void player.togglePlayPause()}
+        onClose={() => setRagamModalOpen(false)}
+      />
+
       <SongTagModal
         theme={theme}
         song={editingSong}

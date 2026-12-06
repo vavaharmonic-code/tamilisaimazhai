@@ -118,6 +118,7 @@ interface AndroidPhonePlayerProps {
   onOpenCreatePlaylist: () => void;
   onRequestDeletePlaylist: (playlist: Playlist) => void;
   selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'developer' | null;
+  isRagamModalOpen?: boolean;
   onSelectCategory: (
     category: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'developer' | null
   ) => void;
@@ -166,6 +167,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   onOpenCreatePlaylist,
   onRequestDeletePlaylist,
   selectedCategory,
+  isRagamModalOpen = false,
   onSelectCategory,
   refreshTrigger = 0,
 }) => {
@@ -1343,12 +1345,17 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               { id: 'developer', label: 'Developer', image: '/assets/categories/developer.png?v=2' },
             ] as const
           ).map((cat) => {
-            const active = selectedCategory === cat.id;
+            const active =
+              cat.id === 'ragam' ? Boolean(isRagamModalOpen) : selectedCategory === cat.id;
             return (
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => onSelectCategory(selectedCategory === cat.id ? null : cat.id)}
+                onClick={() =>
+                  cat.id === 'ragam'
+                    ? onSelectCategory('ragam')
+                    : onSelectCategory(selectedCategory === cat.id ? null : cat.id)
+                }
                 className="group flex flex-col items-center gap-1 p-1 rounded-2xl cursor-pointer touch-manipulation focus-visible:outline-none transition-transform duration-200 active:scale-95 shrink-0"
                 aria-pressed={active}
               >
