@@ -55,6 +55,15 @@ const DEVOTIONAL_FOLDER_MAP: Record<DevotionalSubId, string> = {
   christian: DEVOTIONAL_CHRISTIAN_FOLDER_ID,
 };
 
+function shuffleSongs(list: Song[]): Song[] {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function readSavedCategory(): SongCategoryId | null {
   try {
     const saved = localStorage.getItem(LAST_CATEGORY_KEY);
@@ -193,9 +202,9 @@ export default function App() {
           forceRefresh
         );
 
-        // Preserve any locally imported MP3s alongside the public Google Drive folder tracks
+        // Preserve any locally imported MP3s alongside the public Google Drive folder tracks, shuffled per refresh
         const localOnly = baseline.filter((s) => s.source === 'local');
-        const combined = [...localOnly, ...driveSongs];
+        const combined = shuffleSongs([...localOnly, ...driveSongs]);
 
         await putSongsBatch(driveSongs);
         setSongs(combined);
@@ -232,12 +241,13 @@ export default function App() {
           forceRefresh
         );
 
+        const shuffled = shuffleSongs(fetched);
         await putSongsBatch(fetched);
-        setDevotionalCatalogs((prev) => ({ ...prev, [sub]: fetched }));
+        setDevotionalCatalogs((prev) => ({ ...prev, [sub]: shuffled }));
         setOfflineBytes(stats.totalBytes);
 
         // Pre-warm first 2 songs for instant playback
-        for (const s of fetched.slice(0, 2)) {
+        for (const s of shuffled.slice(0, 2)) {
           if (!s.isOfflineCached && s.driveFileId) {
             prefetchPublicDriveSong(s.driveFileId);
           }
@@ -344,17 +354,20 @@ export default function App() {
         ]);
         if (!active) return;
         const localOnly = restoredSongs.filter((s) => s.source === 'local');
-        const combinedOld = [...localOnly, ...driveSongs];
+        const combinedOld = shuffleSongs([...localOnly, ...driveSongs]);
+        const shuffledHindu = shuffleSongs(hinduSongs);
+        const shuffledIslamic = shuffleSongs(islamicSongs);
+        const shuffledChristian = shuffleSongs(christianSongs);
         await putSongsBatch([...driveSongs, ...hinduSongs, ...islamicSongs, ...christianSongs]);
         setSongs(combinedOld);
         setDevotionalCatalogs({
-          hindu: hinduSongs,
-          islamic: islamicSongs,
-          christian: christianSongs,
+          hindu: shuffledHindu,
+          islamic: shuffledIslamic,
+          christian: shuffledChristian,
         });
         setOfflineBytes(stats.totalBytes);
         // Pre-warm first songs so tapping Play starts instantaneously
-        for (const s of [...driveSongs.slice(0, 2), ...hinduSongs.slice(0, 1)]) {
+        for (const s of [...combinedOld.slice(0, 2), ...shuffledHindu.slice(0, 1)]) {
           if (!s.isOfflineCached && s.driveFileId) {
             prefetchPublicDriveSong(s.driveFileId);
           }
