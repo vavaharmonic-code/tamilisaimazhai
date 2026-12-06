@@ -1,5 +1,6 @@
 import { DEFAULT_DRIVE_FOLDER_ID } from '../constants/themes';
 import christianCatalogSnapshot from '../data/christianCatalog.json';
+import classicCatalogSnapshot from '../data/classicCatalog.json';
 import devotionalCatalogSnapshot from '../data/devotionalCatalog.json';
 import driveCatalogSnapshot from '../data/driveCatalog.json';
 import islamicCatalogSnapshot from '../data/islamicCatalog.json';
@@ -75,6 +76,7 @@ function mapTracksToSongs(
 function getFallbackCatalogTracks(folderId: string): PublicDriveTrackDto[] {
   const snapshots = [
     driveCatalogSnapshot as PublicFolderResponse,
+    classicCatalogSnapshot as PublicFolderResponse,
     devotionalCatalogSnapshot as PublicFolderResponse,
     islamicCatalogSnapshot as PublicFolderResponse,
     christianCatalogSnapshot as PublicFolderResponse,

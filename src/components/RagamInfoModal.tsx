@@ -108,6 +108,16 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
     };
   }, [open, activeSong]);
 
+  const vocalNotationBars = activeAnalysis?.vocalNotationBars ?? [];
+  const vocalNoteCount = activeAnalysis?.vocalNoteCount ?? 0;
+
+  // Auto-scroll Swaras box to show newly generated lines at bottom while older lines move up
+  useEffect(() => {
+    const el = swaraScrollRef.current;
+    if (!open || !el || viewMode !== 'current') return;
+    el.scrollTop = el.scrollHeight;
+  }, [open, viewMode, vocalNoteCount, vocalNotationBars.length]);
+
   if (!open) return null;
 
   const displayTitle = activeSong ? formatSongTitle(activeSong.title) : '';
@@ -169,20 +179,11 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
     : '';
 
   const vocalActiveSwarasTamil = activeAnalysis?.vocalActiveSwarasTamil ?? [];
-  const vocalNotationBars = activeAnalysis?.vocalNotationBars ?? [];
-  const vocalNoteCount = activeAnalysis?.vocalNoteCount ?? 0;
   const isVocalActive = Boolean(viewMode === 'current' && activeAnalysis?.isVocalActive);
   const currentVocalSwaraTamil = activeAnalysis?.currentVocalSwaraTamil ?? null;
   const canDownloadPng = Boolean(
     activeSong && (hasLiveSamples || vocalNotationBars.length > 0 || curatedRagam || aiInsight)
   );
-
-  // Auto-scroll Swaras box to show newly generated lines at bottom while older lines move up
-  useEffect(() => {
-    const el = swaraScrollRef.current;
-    if (!open || !el || viewMode !== 'current') return;
-    el.scrollTop = el.scrollHeight;
-  }, [open, viewMode, vocalNoteCount, vocalNotationBars.length]);
 
   const handleDownloadPng = async () => {
     if (!activeSong || isExportingPng) return;
