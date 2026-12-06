@@ -2,6 +2,7 @@ import {
   CarnaticNotationBar,
   CarnaticNotationToken,
   SongRagamAnalysis,
+  VocalSwaraNote,
 } from '../types/music';
 import {
   CarnaticRagamProfile,
@@ -922,6 +923,31 @@ export class LiveAudioMusicAnalyzer {
     return bars;
   }
 
+  private buildNormalizedVocalNotes(): VocalSwaraNote[] {
+    if (this.vocalEvents.length === 0) return [];
+    const notes: VocalSwaraNote[] = [];
+    let cursorMs = 0;
+
+    for (let i = 0; i < this.vocalEvents.length; i++) {
+      const ev = this.vocalEvents[i];
+      if (i > 0) {
+        const rawGap = Math.max(0, ev.startMs - this.vocalEvents[i - 1].endMs);
+        // Compress long instrumental gaps (>750ms) to 380ms so MIDI/ringtone stays musical
+        cursorMs += rawGap > 750 ? 380 : rawGap;
+      }
+      const durMs = Math.max(160, ev.endMs - ev.startMs);
+      notes.push({
+        midi: ev.midi,
+        pc: ev.pc,
+        startMs: Math.round(cursorMs),
+        endMs: Math.round(cursorMs + durMs),
+      });
+      cursorMs += durMs;
+    }
+
+    return notes;
+  }
+
   getSnapshot(
     songId: string,
     isAnalyzing: boolean,
@@ -972,6 +998,7 @@ export class LiveAudioMusicAnalyzer {
     const { ragam, activeSwaras } = this.selectStableRagam(relChroma);
     const { bpm, timeSignature } = this.estimateTempoAndMeter();
     const vocalNotationBars = this.buildVocalNotationBars(tonicPc, bpm, timeSignature);
+    const vocalNotes = this.buildNormalizedVocalNotes();
 
     const measuredHz =
       this.tonicHzCount >= 3
@@ -997,6 +1024,7 @@ export class LiveAudioMusicAnalyzer {
       vocalActiveSwaras,
       vocalActiveSwarasTamil,
       vocalNotationBars,
+      vocalNotes,
       vocalNoteCount: this.vocalEvents.length,
       currentVocalSwara,
       currentVocalSwaraTamil,

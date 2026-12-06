@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bell,
   CheckCircle2,
   Download,
   Loader2,
+  Music,
   Music2,
   Pause,
   Play,
@@ -10,13 +12,22 @@ import {
 } from 'lucide-react';
 import { TA } from '../constants/i18n';
 import { fetchSongRagamInsight, RagamAiInsight } from '../services/ragamApi';
-import { Song, SongRagamAnalysis, ThemeDefinition } from '../types/music';
+import {
+  InstrumentSoundId,
+  Song,
+  SongRagamAnalysis,
+  ThemeDefinition,
+} from '../types/music';
 import { downloadCarnaticSwaraSheetPng } from '../utils/carnaticPngExport';
 import {
   findCuratedSongRagam,
   formatSwarasInTamil,
   isMedleyOrGenericTrack,
 } from '../utils/ragamKnowledge';
+import {
+  downloadSwarasMidi,
+  downloadSwarasRingtoneMp3,
+} from '../utils/swaraAudioExport';
 import { formatSongTitle } from '../utils/tamilMetadata';
 
 interface RagamInfoModalProps {
@@ -44,6 +55,10 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
   const [isLoadingAi, setIsLoadingAi] = useState(false);
   const [viewMode, setViewMode] = useState<'current' | 'completed'>('current');
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const [isExportingMp3, setIsExportingMp3] = useState(false);
+  const [showInstrumentPicker, setShowInstrumentPicker] = useState(false);
+  const [selectedInstrument, setSelectedInstrument] =
+    useState<InstrumentSoundId>('violin');
   const swaraScrollRef = useRef<HTMLDivElement>(null);
 
   const hasSeparateCompleted = Boolean(
@@ -179,11 +194,13 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
     : '';
 
   const vocalActiveSwarasTamil = activeAnalysis?.vocalActiveSwarasTamil ?? [];
+  const vocalNotes = activeAnalysis?.vocalNotes ?? [];
   const isVocalActive = Boolean(viewMode === 'current' && activeAnalysis?.isVocalActive);
   const currentVocalSwaraTamil = activeAnalysis?.currentVocalSwaraTamil ?? null;
   const canDownloadPng = Boolean(
     activeSong && (hasLiveSamples || vocalNotationBars.length > 0 || curatedRagam || aiInsight)
   );
+  const hasExportableVocalSwaras = Boolean(activeSong && vocalNotes.length > 0);
 
   const handleDownloadPng = async () => {
     if (!activeSong || isExportingPng) return;
@@ -207,6 +224,31 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
       });
     } finally {
       setIsExportingPng(false);
+    }
+  };
+
+  const handleDownloadMidi = (inst: InstrumentSoundId = selectedInstrument) => {
+    if (!activeSong || vocalNotes.length === 0) return;
+    downloadSwarasMidi({
+      songTitle: activeSong.title,
+      notes: vocalNotes,
+      instrument: inst,
+      tempoBpm,
+      timeSignature,
+    });
+  };
+
+  const handleDownloadRingtone = async () => {
+    if (!activeSong || vocalNotes.length === 0 || isExportingMp3) return;
+    setIsExportingMp3(true);
+    try {
+      await downloadSwarasRingtoneMp3({
+        songTitle: activeSong.title,
+        notes: vocalNotes,
+        instrument: selectedInstrument,
+      });
+    } finally {
+      setIsExportingMp3(false);
     }
   };
 
@@ -549,13 +591,13 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
               </div>
             </div>
 
-            {/* Download Carnatic Swaras PNG + Close */}
-            <div className="flex items-center gap-2 pt-0.5">
+            {/* Action Buttons: Download Swaras PNG, Instrument MIDI, Ringtone MP3 & Close */}
+            <div className="flex flex-col gap-2 pt-0.5">
               <button
                 type="button"
                 disabled={!canDownloadPng || isExportingPng}
                 onClick={() => void handleDownloadPng()}
-                className="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed"
+                className="w-full py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed"
                 style={{
                   backgroundColor: theme.accent,
                   color: theme.accentText,
@@ -569,17 +611,106 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
                 <span>{TA.ragam.downloadPng}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2.5 rounded-xl text-xs font-semibold cursor-pointer transition-opacity hover:opacity-85"
-                style={{
-                  backgroundColor: theme.surfaceElevated,
-                  color: theme.textPrimary,
-                }}
-              >
-                {TA.pwa.close}
-              </button>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  disabled={!hasExportableVocalSwaras}
+                  onClick={() => setShowInstrumentPicker((prev) => !prev)}
+                  className="py-2.5 px-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-45 disabled:cursor-not-allowed"
+                  style={{
+                    backgroundColor: showInstrumentPicker
+                      ? `${theme.accent}24`
+                      : theme.surfaceElevated,
+                    color: showInstrumentPicker ? theme.accent : theme.textPrimary,
+                  }}
+                >
+                  <Music className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{TA.ragam.instrumentBtn}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!hasExportableVocalSwaras || isExportingMp3}
+                  onClick={() => void handleDownloadRingtone()}
+                  className="py-2.5 px-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-45 disabled:cursor-not-allowed"
+                  style={{
+                    backgroundColor: theme.surfaceElevated,
+                    color: theme.textPrimary,
+                  }}
+                >
+                  {isExportingMp3 ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {isExportingMp3 ? TA.ragam.exportingRingtone : TA.ragam.ringtoneBtn}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="py-2.5 px-2 rounded-xl text-xs font-semibold cursor-pointer transition-opacity hover:opacity-85"
+                  style={{
+                    backgroundColor: theme.surfaceElevated,
+                    color: theme.textPrimary,
+                  }}
+                >
+                  {TA.pwa.close}
+                </button>
+              </div>
+
+              {showInstrumentPicker && (
+                <div
+                  className="rounded-2xl p-3 flex flex-col gap-2.5"
+                  style={{ backgroundColor: theme.surfaceElevated }}
+                >
+                  <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                    {TA.ragam.chooseInstrument}
+                  </span>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'violin', label: TA.ragam.violinLabel },
+                        { id: 'piano', label: TA.ragam.pianoLabel },
+                        { id: 'flute', label: TA.ragam.fluteLabel },
+                      ] as const
+                    ).map((inst) => {
+                      const active = selectedInstrument === inst.id;
+                      return (
+                        <button
+                          key={inst.id}
+                          type="button"
+                          onClick={() => setSelectedInstrument(inst.id)}
+                          className="py-2 px-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors truncate"
+                          style={{
+                            backgroundColor: active ? theme.accent : theme.surface,
+                            color: active ? theme.accentText : theme.textPrimary,
+                          }}
+                        >
+                          {inst.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!hasExportableVocalSwaras}
+                    onClick={() => handleDownloadMidi(selectedInstrument)}
+                    className="w-full py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45"
+                    style={{
+                      backgroundColor: theme.accent,
+                      color: theme.accentText,
+                    }}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{TA.ragam.downloadMidi}</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}

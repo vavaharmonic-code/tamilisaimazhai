@@ -120,6 +120,15 @@ export interface CarnaticNotationBar {
   tokens: CarnaticNotationToken[];
 }
 
+export interface VocalSwaraNote {
+  midi: number;
+  pc: number;
+  startMs: number;
+  endMs: number;
+}
+
+export type InstrumentSoundId = 'violin' | 'piano' | 'flute';
+
 export interface SongRagamAnalysis {
   songId: string;
   raagamTamil: string;
@@ -139,6 +148,7 @@ export interface SongRagamAnalysis {
   vocalActiveSwaras: string[];
   vocalActiveSwarasTamil: string[];
   vocalNotationBars: CarnaticNotationBar[];
+  vocalNotes: VocalSwaraNote[];
   vocalNoteCount: number;
   currentVocalSwara: string | null;
   currentVocalSwaraTamil: string | null;
