@@ -1,7 +1,8 @@
-import { CarnaticNotationBar, Song, SongRagamAnalysis } from '../types/music';
+import { CarnaticNotationBar, Song, SongRagamAnalysis, ThemeDefinition } from '../types/music';
 import { formatSongTitle } from './tamilMetadata';
 
 export interface CarnaticSheetExportData {
+  theme: ThemeDefinition;
   song: Song;
   raagamTamil: string;
   raagamEnglish: string;
@@ -75,6 +76,7 @@ function formatBarString(bar: CarnaticNotationBar, lang: 'en' | 'ta'): string {
 export async function downloadCarnaticSwaraSheetPng(
   data: CarnaticSheetExportData
 ): Promise<void> {
+  const { theme } = data;
   const WIDTH = 1400;
   const PAD = 56;
   const CONTENT_W = WIDTH - PAD * 2;
@@ -96,12 +98,12 @@ export async function downloadCarnaticSwaraSheetPng(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // Background
-  ctx.fillStyle = '#0B110D';
+  // User-selected theme colors
+  ctx.fillStyle = theme.appBg;
   ctx.fillRect(0, 0, WIDTH, TOTAL_H);
 
   // Outer card surface (borderless rounded container)
-  drawRoundedRect(ctx, 24, 24, WIDTH - 48, TOTAL_H - 48, 34, '#111A14');
+  drawRoundedRect(ctx, 24, 24, WIDTH - 48, TOTAL_H - 48, 34, theme.surface);
 
   let y = PAD + 14;
   const title = formatSongTitle(data.song.title);
@@ -111,17 +113,17 @@ export async function downloadCarnaticSwaraSheetPng(
   ].filter(Boolean);
 
   // Header
-  ctx.fillStyle = '#8CE835';
+  ctx.fillStyle = theme.accent;
   ctx.font = '700 22px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
   ctx.fillText('இசை மழை  •  CARNATIC VOCAL SWARA NOTATION SHEET', PAD, y);
   y += 42;
 
-  ctx.fillStyle = '#F4F9F4';
+  ctx.fillStyle = theme.textPrimary;
   ctx.font = '700 34px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
   ctx.fillText(title.slice(0, 58), PAD, y);
   y += 34;
 
-  ctx.fillStyle = '#92A897';
+  ctx.fillStyle = theme.textMuted;
   ctx.font = '500 20px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
   const metaLine = subParts.length > 0
     ? `${subParts.join('  •  ')}  •  ${new Date().toLocaleDateString()}`
@@ -165,17 +167,17 @@ export async function downloadCarnaticSwaraSheetPng(
     const cx = PAD + col * (cardW + cardGap);
     const cy = y + row * (cardH + cardGap);
 
-    drawRoundedRect(ctx, cx, cy, cardW, cardH, 22, '#18241C');
+    drawRoundedRect(ctx, cx, cy, cardW, cardH, 22, theme.surfaceElevated);
 
-    ctx.fillStyle = '#92A897';
+    ctx.fillStyle = theme.textMuted;
     ctx.font = '600 17px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
     ctx.fillText(c.label, cx + 24, cy + 34);
 
-    ctx.fillStyle = '#F4F9F4';
+    ctx.fillStyle = theme.textPrimary;
     ctx.font = '700 26px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
     ctx.fillText(c.main, cx + 24, cy + 72);
 
-    ctx.fillStyle = '#8CE835';
+    ctx.fillStyle = theme.accent;
     ctx.font = '500 16px "JetBrains Mono", "Noto Sans Tamil", monospace';
     ctx.fillText(c.sub.slice(0, 62), cx + 24, cy + 100);
   });
@@ -183,13 +185,13 @@ export async function downloadCarnaticSwaraSheetPng(
   y += cardH * 2 + cardGap + 24;
 
   // Vocal Swaras Summary Box (borderless rounded rectangle)
-  drawRoundedRect(ctx, PAD, y, CONTENT_W, swaraSummaryH, 22, '#18241C');
-  ctx.fillStyle = '#92A897';
+  drawRoundedRect(ctx, PAD, y, CONTENT_W, swaraSummaryH, 22, theme.surfaceElevated);
+  ctx.fillStyle = theme.textMuted;
   ctx.font = '600 17px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
   ctx.fillText('குரல் சுரங்கள் (CAPTURED VOCAL SWARAS)', PAD + 24, y + 34);
 
   const activeVocal = data.analysis?.vocalActiveSwaras ?? [];
-  ctx.fillStyle = '#8CE835';
+  ctx.fillStyle = theme.accent;
   ctx.font = '700 23px "JetBrains Mono", "Noto Sans Tamil", monospace';
   ctx.fillText(
     activeVocal.length > 0 ? activeVocal.join('   ') : 'S   R2   G3   P   D2',
@@ -200,8 +202,8 @@ export async function downloadCarnaticSwaraSheetPng(
   y += swaraSummaryH + 24;
 
   // Carnatic Vocal Swara Notation Bars Box
-  drawRoundedRect(ctx, PAD, y, CONTENT_W, notationBoxH, 24, '#162019');
-  ctx.fillStyle = '#92A897';
+  drawRoundedRect(ctx, PAD, y, CONTENT_W, notationBoxH, 24, theme.surfaceElevated);
+  ctx.fillStyle = theme.textMuted;
   ctx.font = '600 18px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
   ctx.fillText(
     'CARNATIC VOCAL NOTATIONS (SUNG LYRIC SWARA SEQUENCE)',
@@ -211,7 +213,7 @@ export async function downloadCarnaticSwaraSheetPng(
 
   let ny = y + 76;
   if (bars.length === 0) {
-    ctx.fillStyle = '#C2D4C6';
+    ctx.fillStyle = theme.textMuted;
     ctx.font = '500 20px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
     drawWrappedText(
       ctx,
@@ -235,14 +237,14 @@ export async function downloadCarnaticSwaraSheetPng(
 
       // Subtle alternating row tint (no outline)
       if (r % 2 === 0) {
-        drawRoundedRect(ctx, PAD + 16, ny - 26, CONTENT_W - 32, 74, 14, '#1C2920');
+        drawRoundedRect(ctx, PAD + 16, ny - 26, CONTENT_W - 32, 74, 14, theme.surface);
       }
 
-      ctx.fillStyle = '#F4F9F4';
+      ctx.fillStyle = theme.textPrimary;
       ctx.font = '700 22px "JetBrains Mono", ui-monospace, monospace';
       ctx.fillText(enRow, PAD + 28, ny + 2);
 
-      ctx.fillStyle = '#8CE835';
+      ctx.fillStyle = theme.accent;
       ctx.font = '600 18px "Noto Sans Tamil", system-ui, sans-serif';
       ctx.fillText(taRow, PAD + 28, ny + 32);
 
@@ -253,7 +255,7 @@ export async function downloadCarnaticSwaraSheetPng(
   y += notationBoxH + 22;
 
   // Footer Legend
-  ctx.fillStyle = '#92A897';
+  ctx.fillStyle = theme.textMuted;
   ctx.font = '500 16px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
   ctx.fillText(
     'Notation Guide:   , = 1 beat sustain   •   ; = 2+ beats sustain   •   | = Avartanam bar   •   ˙ / . = Tara / Mandra octave',

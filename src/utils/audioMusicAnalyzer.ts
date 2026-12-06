@@ -901,7 +901,7 @@ export class LiveAudioMusicAnalyzer {
         tokens.push({ swaraShort: ',', swaraTamil: ',', octave: 0 });
       }
 
-      if (tokens.length >= 256) break;
+      if (tokens.length >= 1200) break;
     }
 
     const barSize =

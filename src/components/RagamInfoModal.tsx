@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -44,6 +44,7 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
   const [isLoadingAi, setIsLoadingAi] = useState(false);
   const [viewMode, setViewMode] = useState<'current' | 'completed'>('current');
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const swaraScrollRef = useRef<HTMLDivElement>(null);
 
   const hasSeparateCompleted = Boolean(
     completedAnalysis && (!currentSong || completedAnalysis.song.id !== currentSong.id)
@@ -169,17 +170,26 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
 
   const vocalActiveSwarasTamil = activeAnalysis?.vocalActiveSwarasTamil ?? [];
   const vocalNotationBars = activeAnalysis?.vocalNotationBars ?? [];
+  const vocalNoteCount = activeAnalysis?.vocalNoteCount ?? 0;
   const isVocalActive = Boolean(viewMode === 'current' && activeAnalysis?.isVocalActive);
   const currentVocalSwaraTamil = activeAnalysis?.currentVocalSwaraTamil ?? null;
   const canDownloadPng = Boolean(
     activeSong && (hasLiveSamples || vocalNotationBars.length > 0 || curatedRagam || aiInsight)
   );
 
+  // Auto-scroll Swaras box to show newly generated lines at bottom while older lines move up
+  useEffect(() => {
+    const el = swaraScrollRef.current;
+    if (!open || !el || viewMode !== 'current') return;
+    el.scrollTop = el.scrollHeight;
+  }, [open, viewMode, vocalNoteCount, vocalNotationBars.length]);
+
   const handleDownloadPng = async () => {
     if (!activeSong || isExportingPng) return;
     setIsExportingPng(true);
     try {
       await downloadCarnaticSwaraSheetPng({
+        theme,
         song: activeSong,
         raagamTamil,
         raagamEnglish,
@@ -494,10 +504,11 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
 
                 {vocalNotationBars.length > 0 ? (
                   <div
-                    className="rounded-xl p-2.5 max-h-40 overflow-y-auto isai-scroll text-xs leading-relaxed"
+                    ref={swaraScrollRef}
+                    className="rounded-xl px-2.5 py-2 max-h-[144px] overflow-y-auto isai-scroll text-xs leading-[22px]"
                     style={{ backgroundColor: theme.surface }}
                   >
-                    <div className="flex flex-wrap gap-x-2 gap-y-1.5">
+                    <div className="flex flex-wrap gap-x-2 gap-y-1">
                       {vocalNotationBars.map((bar, barIdx) => (
                         <span key={barIdx} className="inline-flex items-center gap-1">
                           <span style={{ color: theme.textMuted }}>|</span>
