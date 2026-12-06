@@ -429,6 +429,7 @@ export default function App() {
     songsById,
     onSongUpdated: handleSongUpdated,
     onNotify: notify,
+    fastAnalysisUpdates: ragamModalOpen,
   });
 
   // Remember the last played song whenever it changes

@@ -16,12 +16,14 @@ interface UseAudioPlayerOptions {
   songsById: Map<string, Song>;
   onSongUpdated: (updated: Song) => void;
   onNotify: (message: string, tone?: 'info' | 'error') => void;
+  fastAnalysisUpdates?: boolean;
 }
 
 export function useAudioPlayer({
   songsById,
   onSongUpdated,
   onNotify,
+  fastAnalysisUpdates = false,
 }: UseAudioPlayerOptions) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -29,6 +31,8 @@ export function useAudioPlayer({
   const gainNodeRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const analysisAnalyserRef = useRef<AnalyserNode | null>(null);
+  const vocalAnalyserRef = useRef<AnalyserNode | null>(null);
+  const vocalSideAnalyserRef = useRef<AnalyserNode | null>(null);
   const musicAnalyzerRef = useRef<LiveAudioMusicAnalyzer>(new LiveAudioMusicAnalyzer());
   const musicAnalysisCacheRef = useRef<Map<string, SongRagamAnalysis>>(new Map());
   const objectUrlRef = useRef<string | null>(null);
@@ -192,6 +196,64 @@ export function useAudioPlayer({
 
       source.connect(analysisAnalyser);
       analysisAnalyser.connect(silentGain);
+
+      // Center-channel (Mid vs Side) + vocal band-pass [110..2200 Hz] for vocal-only swara capture
+      const splitter = ctx.createChannelSplitter(2);
+      const midGainL = ctx.createGain();
+      const midGainR = ctx.createGain();
+      midGainL.gain.value = 0.5;
+      midGainR.gain.value = 0.5;
+
+      const sideGainL = ctx.createGain();
+      const sideGainR = ctx.createGain();
+      sideGainL.gain.value = 0.5;
+      sideGainR.gain.value = -0.5;
+
+      const vocalHp = ctx.createBiquadFilter();
+      vocalHp.type = 'highpass';
+      vocalHp.frequency.value = 110;
+      vocalHp.Q.value = 0.707;
+
+      const vocalLp = ctx.createBiquadFilter();
+      vocalLp.type = 'lowpass';
+      vocalLp.frequency.value = 2200;
+      vocalLp.Q.value = 0.707;
+
+      const sideHp = ctx.createBiquadFilter();
+      sideHp.type = 'highpass';
+      sideHp.frequency.value = 110;
+      sideHp.Q.value = 0.707;
+
+      const sideLp = ctx.createBiquadFilter();
+      sideLp.type = 'lowpass';
+      sideLp.frequency.value = 2200;
+      sideLp.Q.value = 0.707;
+
+      const vocalAnalyser = ctx.createAnalyser();
+      vocalAnalyser.fftSize = 4096;
+      vocalAnalyser.smoothingTimeConstant = 0.35;
+
+      const vocalSideAnalyser = ctx.createAnalyser();
+      vocalSideAnalyser.fftSize = 2048;
+      vocalSideAnalyser.smoothingTimeConstant = 0.35;
+
+      source.connect(splitter);
+      splitter.connect(midGainL, 0);
+      splitter.connect(midGainR, 1);
+      midGainL.connect(vocalHp);
+      midGainR.connect(vocalHp);
+      vocalHp.connect(vocalLp);
+      vocalLp.connect(vocalAnalyser);
+      vocalAnalyser.connect(silentGain);
+
+      splitter.connect(sideGainL, 0);
+      splitter.connect(sideGainR, 1);
+      sideGainL.connect(sideHp);
+      sideGainR.connect(sideHp);
+      sideHp.connect(sideLp);
+      sideLp.connect(vocalSideAnalyser);
+      vocalSideAnalyser.connect(silentGain);
+
       silentGain.connect(ctx.destination);
 
       audioRef.current.volume = 1;
@@ -200,6 +262,8 @@ export function useAudioPlayer({
       gainNodeRef.current = gainNode;
       analyserRef.current = analyser;
       analysisAnalyserRef.current = analysisAnalyser;
+      vocalAnalyserRef.current = vocalAnalyser;
+      vocalSideAnalyserRef.current = vocalSideAnalyser;
 
       if (ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
@@ -643,7 +707,11 @@ export function useAudioPlayer({
   useEffect(() => {
     if (!isPlaying || !currentSongId) {
       if (currentSongId && musicAnalyzerRef.current.getSampleCount() >= 40) {
-        const finalSnap = musicAnalyzerRef.current.getSnapshot(currentSongId, false);
+        const finalSnap = musicAnalyzerRef.current.getSnapshot(
+          currentSongId,
+          false,
+          performance.now()
+        );
         musicAnalysisCacheRef.current.set(currentSongId, finalSnap);
         setMusicAnalysis(finalSnap);
       }
@@ -651,16 +719,20 @@ export function useAudioPlayer({
     }
 
     let ticks = 0;
+    const emitEveryTicks = fastAnalysisUpdates ? 4 : 20;
     const timer = window.setInterval(() => {
+      const now = performance.now();
       const updated = musicAnalyzerRef.current.processFrame(
         analysisAnalyserRef.current,
-        performance.now()
+        now,
+        vocalAnalyserRef.current,
+        vocalSideAnalyserRef.current
       );
       if (!updated) return;
       ticks++;
       const count = musicAnalyzerRef.current.getSampleCount();
-      if (count === 40 || (count >= 40 && ticks % 20 === 0)) {
-        const snap = musicAnalyzerRef.current.getSnapshot(currentSongId, true);
+      if (count === 40 || (count >= 12 && ticks % emitEveryTicks === 0)) {
+        const snap = musicAnalyzerRef.current.getSnapshot(currentSongId, true, now);
         musicAnalysisCacheRef.current.set(currentSongId, snap);
         setMusicAnalysis(snap);
       }
@@ -669,7 +741,7 @@ export function useAudioPlayer({
     return () => {
       window.clearInterval(timer);
     };
-  }, [isPlaying, currentSongId]);
+  }, [isPlaying, currentSongId, fastAnalysisUpdates]);
 
   useEffect(() => {
     if (!sleepEndsAt) return;

@@ -6,6 +6,7 @@ import {
   getTempoLabelTamil,
   SRUTHI_TABLE,
   SWARA_LABELS_SHORT,
+  SWARA_LABELS_TAMIL,
 } from './ragamKnowledge';
 
 interface FluxSample {
@@ -17,6 +18,7 @@ const MIN_FLUX_SPAN_MS = 2600;
 const FLUX_WINDOW_MS = 9500;
 const RESAMPLE_DT_SEC = 0.04; // 25 Hz uniform grid
 const MIN_CHROMA_SAMPLES_FOR_LOCK = 40; // ~2.0s of active non-silent audio
+const VOCAL_ACTIVE_HOLD_MS = 450;
 
 function interpolateArray(arr: number[], indexFloat: number): number {
   if (indexFloat < 0 || indexFloat >= arr.length - 1) return 0;
@@ -30,8 +32,16 @@ export class LiveAudioMusicAnalyzer {
   private timeData = new Float32Array(0);
   private prevMag = new Float32Array(0);
 
+  // Reusable vocal-only buffers
+  private vocalTime = new Float32Array(0);
+  private vocalFreqDb = new Float32Array(0);
+  private sideTime = new Float32Array(0);
+  private yinDiff = new Float32Array(700);
+
   // Cumulative chromagram across the song (capped slow decay only after ~50s for medleys)
   private chromaAccum = new Float64Array(12);
+  // Vocal-only pitch-class accumulator (absolute C..B, decays gently ~3s so active sung phrase stays crisp)
+  private vocalPcAccum = new Float64Array(12);
   private fluxHistory: FluxSample[] = [];
 
   // Cumulative BPM histogram across rhythmic windows (55..185 BPM)
@@ -45,6 +55,9 @@ export class LiveAudioMusicAnalyzer {
   };
 
   private sampleCount = 0;
+  private vocalSampleCount = 0;
+  private lastVocalPc: number | null = null;
+  private lastVocalAtMs = 0;
   private stableTonicPc: number | null = null;
   private stableBpm: number | null = null;
   private stableTimeSignature: '4/4' | '3/4' | '6/8' | '7/8' | '5/8' = '4/4';
@@ -56,6 +69,7 @@ export class LiveAudioMusicAnalyzer {
 
   reset(): void {
     this.chromaAccum.fill(0);
+    this.vocalPcAccum.fill(0);
     this.prevMag.fill(0);
     this.bpmHistogram.fill(0);
     this.fluxHistory = [];
@@ -67,6 +81,9 @@ export class LiveAudioMusicAnalyzer {
       '5/8': 0,
     };
     this.sampleCount = 0;
+    this.vocalSampleCount = 0;
+    this.lastVocalPc = null;
+    this.lastVocalAtMs = 0;
     this.stableTonicPc = null;
     this.stableBpm = null;
     this.stableTimeSignature = '4/4';
@@ -81,7 +98,12 @@ export class LiveAudioMusicAnalyzer {
     return this.sampleCount;
   }
 
-  processFrame(analyser: AnalyserNode | null, nowMs: number): boolean {
+  processFrame(
+    analyser: AnalyserNode | null,
+    nowMs: number,
+    vocalAnalyser?: AnalyserNode | null,
+    vocalSideAnalyser?: AnalyserNode | null
+  ): boolean {
     if (!analyser) return false;
     const binCount = analyser.frequencyBinCount;
     const fftSize = analyser.fftSize;
@@ -156,7 +178,6 @@ export class LiveAudioMusicAnalyzer {
       const midi = 69 + 12 * Math.log2(freq / 440);
       const nearest = Math.round(midi);
       const dev = midi - nearest;
-      // Give slightly stronger weight to low-mid tonal anchors (82..420 Hz)
       const bassBoost = freq <= 420 ? 1.35 : 1.0;
       const weight =
         bassBoost * Math.exp(-(dev * dev) / 0.08) * Math.pow(10, cur / 24);
@@ -169,20 +190,33 @@ export class LiveAudioMusicAnalyzer {
       if (frameChroma[i] > framePeak) framePeak = frameChroma[i];
     }
 
-    // 3. Time-domain autocorrelation fundamental [82 Hz .. 440 Hz]
-    const f0 = this.detectFundamental(this.timeData, sampleRate);
-    if (f0 !== null) {
-      const midi = 69 + 12 * Math.log2(f0.freq / 440);
-      const nearest = Math.round(midi);
-      const pc = ((nearest % 12) + 12) % 12;
-      frameChroma[pc] += Math.max(framePeak, 0.05) * 0.55 * f0.clarity;
+    // 3. Dedicated Vocal-Only Swara Capture (Center Mid-Channel + Bandpass 110..2200 Hz + YIN + Harmonic Check)
+    const vocalDetection = this.processVocalFrame(
+      vocalAnalyser ?? null,
+      vocalSideAnalyser ?? null,
+      nowMs
+    );
 
-      if (this.stableTonicPc !== null && pc === this.stableTonicPc) {
-        let folded = f0.freq;
+    if (vocalDetection !== null) {
+      // Reinforce main chromagram with verified vocal pitch so Sruthi & Raagam follow the singer too
+      frameChroma[vocalDetection.pc] +=
+        Math.max(framePeak, 0.08) * 0.85 * vocalDetection.confidence;
+
+      if (this.stableTonicPc !== null && vocalDetection.pc === this.stableTonicPc) {
+        let folded = vocalDetection.freq;
         while (folded < 190) folded *= 2;
         while (folded > 420) folded /= 2;
         this.tonicHzAccumulator += folded;
         this.tonicHzCount++;
+      }
+    } else {
+      // Fallback fundamental check if vocalAnalyser wasn't attached
+      const f0 = this.detectFundamental(this.timeData, sampleRate);
+      if (f0 !== null) {
+        const midi = 69 + 12 * Math.log2(f0.freq / 440);
+        const nearest = Math.round(midi);
+        const pc = ((nearest % 12) + 12) % 12;
+        frameChroma[pc] += Math.max(framePeak, 0.05) * 0.45 * f0.clarity;
       }
     }
 
@@ -192,7 +226,6 @@ export class LiveAudioMusicAnalyzer {
     }
 
     if (frameMax > 0) {
-      // True cumulative average for first ~50s (1000 frames), then gentle floor so medleys adapt slowly
       const effectiveN = Math.min(this.sampleCount, 1000);
       const alpha = 1 / (effectiveN + 1);
       for (let i = 0; i < 12; i++) {
@@ -203,6 +236,230 @@ export class LiveAudioMusicAnalyzer {
 
     this.sampleCount++;
     return true;
+  }
+
+  /**
+   * Extracts strictly monophonic, center-panned vocal pitch using YIN CMNDF
+   * and harmonic-formant verification in the 110..2200 Hz vocal band.
+   */
+  private processVocalFrame(
+    vocalAnalyser: AnalyserNode | null,
+    vocalSideAnalyser: AnalyserNode | null,
+    nowMs: number
+  ): { pc: number; freq: number; confidence: number } | null {
+    // Gentle decay on vocal phrase accumulator (~3s visual trail)
+    for (let i = 0; i < 12; i++) {
+      this.vocalPcAccum[i] *= 0.98;
+    }
+
+    if (!vocalAnalyser) return null;
+
+    const vFft = vocalAnalyser.fftSize;
+    const vBins = vocalAnalyser.frequencyBinCount;
+    const sampleRate = vocalAnalyser.context.sampleRate || 48000;
+
+    if (this.vocalTime.length !== vFft) {
+      this.vocalTime = new Float32Array(vFft);
+    }
+    if (this.vocalFreqDb.length !== vBins) {
+      this.vocalFreqDb = new Float32Array(vBins);
+    }
+
+    vocalAnalyser.getFloatTimeDomainData(this.vocalTime);
+
+    let midSq = 0;
+    for (let i = 0; i < vFft; i += 2) {
+      const s = this.vocalTime[i];
+      midSq += s * s;
+    }
+    const midRms = Math.sqrt(midSq / (vFft / 2));
+    if (!Number.isFinite(midRms) || midRms < 0.007) {
+      return null;
+    }
+
+    // Center-channel isolation check: suppress wide-panned stereo instruments
+    let centerRatio = 1.0;
+    if (vocalSideAnalyser) {
+      const sFft = vocalSideAnalyser.fftSize;
+      if (this.sideTime.length !== sFft) {
+        this.sideTime = new Float32Array(sFft);
+      }
+      vocalSideAnalyser.getFloatTimeDomainData(this.sideTime);
+      let sideSq = 0;
+      for (let i = 0; i < sFft; i += 2) {
+        const s = this.sideTime[i];
+        sideSq += s * s;
+      }
+      const sideRms = Math.sqrt(sideSq / (sFft / 2));
+      // Guard: on mono files where R === 0, mid === side; only filter when stereo differs
+      if (Math.abs(midRms - sideRms) > 0.03 * midRms) {
+        centerRatio = midRms / (midRms + sideRms + 1e-9);
+        if (centerRatio < 0.57) {
+          return null;
+        }
+      }
+    }
+
+    // YIN CMNDF monophonic vocal pitch detection [105 Hz .. 900 Hz]
+    const yin = this.detectVocalYin(this.vocalTime, sampleRate);
+    if (!yin) return null;
+
+    // Verify vocal harmonic structure (presence of 2*f0 & 3*f0 formants in vocalFreqDb)
+    vocalAnalyser.getFloatFrequencyData(this.vocalFreqDb);
+    const binHz = sampleRate / vFft;
+    const harmonicScore = this.verifyVocalHarmonics(this.vocalFreqDb, binHz, yin.freq);
+    if (harmonicScore < 0.5) {
+      return null;
+    }
+
+    // Map frequency to pitch class, rejecting wide transitional slides (> 38 cents off)
+    const midi = 69 + 12 * Math.log2(yin.freq / 440);
+    const nearestMidi = Math.round(midi);
+    const centsOff = Math.abs(midi - nearestMidi) * 100;
+    if (centsOff > 38) {
+      return null;
+    }
+
+    const pc = ((nearestMidi % 12) + 12) % 12;
+    const confidence = Math.min(
+      1.0,
+      (1 - yin.aperiodicity) * centerRatio * (0.6 + 0.4 * harmonicScore)
+    );
+
+    const tuningWeight = Math.exp(-Math.pow((midi - nearestMidi) / 0.35, 2));
+    this.vocalPcAccum[pc] += confidence * tuningWeight;
+    this.vocalSampleCount++;
+    this.lastVocalPc = pc;
+    this.lastVocalAtMs = nowMs;
+
+    return { pc, freq: yin.freq, confidence };
+  }
+
+  private detectVocalYin(
+    buf: Float32Array,
+    sampleRate: number
+  ): { freq: number; aperiodicity: number } | null {
+    const winLen = Math.min(1024, Math.floor(buf.length / 2));
+    const offset = Math.floor((buf.length - winLen * 2) / 2);
+    const minLag = Math.max(8, Math.floor(sampleRate / 900));
+    const maxLag = Math.min(
+      this.yinDiff.length - 2,
+      Math.min(winLen - 2, Math.ceil(sampleRate / 105))
+    );
+    if (maxLag <= minLag) return null;
+
+    // 1. Difference function d(tau)
+    this.yinDiff[0] = 0;
+    for (let tau = 1; tau <= maxLag; tau++) {
+      let sum = 0;
+      for (let j = 0; j < winLen; j += 2) {
+        const diff = buf[offset + j] - buf[offset + j + tau];
+        sum += diff * diff;
+      }
+      this.yinDiff[tau] = sum;
+    }
+
+    // 2. Cumulative mean normalized difference d'(tau)
+    let runningSum = 0;
+    let bestTau = -1;
+    let bestVal = 1.0;
+
+    for (let tau = 1; tau <= maxLag; tau++) {
+      runningSum += this.yinDiff[tau];
+      const cmndf = runningSum > 1e-12 ? (this.yinDiff[tau] * tau) / runningSum : 1.0;
+      this.yinDiff[tau] = cmndf;
+
+      if (tau >= minLag) {
+        if (cmndf < bestVal) {
+          bestVal = cmndf;
+          bestTau = tau;
+        }
+      }
+    }
+
+    // 3. First local minimum below strict vocal periodicity threshold (0.16)
+    const THRESHOLD = 0.16;
+    let chosenTau = -1;
+    let chosenVal = 1.0;
+
+    for (let tau = minLag + 1; tau < maxLag; tau++) {
+      if (this.yinDiff[tau] < THRESHOLD) {
+        while (tau + 1 < maxLag && this.yinDiff[tau + 1] < this.yinDiff[tau]) {
+          tau++;
+        }
+        chosenTau = tau;
+        chosenVal = this.yinDiff[tau];
+        break;
+      }
+    }
+
+    if (chosenTau < 0) {
+      if (bestTau > 0 && bestVal < 0.2) {
+        chosenTau = bestTau;
+        chosenVal = bestVal;
+      } else {
+        return null;
+      }
+    }
+
+    // Parabolic refinement around chosenTau
+    let refinedTau = chosenTau;
+    if (chosenTau > minLag && chosenTau < maxLag) {
+      const s0 = this.yinDiff[chosenTau - 1];
+      const s1 = this.yinDiff[chosenTau];
+      const s2 = this.yinDiff[chosenTau + 1];
+      const denom = s0 - 2 * s1 + s2;
+      if (Math.abs(denom) > 1e-8) {
+        refinedTau += Math.max(-0.5, Math.min(0.5, 0.5 * ((s0 - s2) / denom)));
+      }
+    }
+
+    const freq = sampleRate / refinedTau;
+    if (!Number.isFinite(freq) || freq < 105 || freq > 900) return null;
+    return { freq, aperiodicity: chosenVal };
+  }
+
+  private verifyVocalHarmonics(
+    freqDb: Float32Array,
+    binHz: number,
+    f0: number
+  ): number {
+    const minB = Math.max(1, Math.floor(110 / binHz));
+    const maxB = Math.min(freqDb.length - 2, Math.ceil(2200 / binHz));
+
+    let peakDb = -100;
+    for (let b = minB; b <= maxB; b++) {
+      if (freqDb[b] > peakDb) peakDb = freqDb[b];
+    }
+    if (peakDb < -68) return 0;
+
+    const localMaxNear = (targetHz: number): number => {
+      if (targetHz > 2150 || targetHz < 95) return -100;
+      const center = Math.round(targetHz / binHz);
+      const tol = Math.max(1, Math.round((targetHz * 0.04) / binHz));
+      const lo = Math.max(1, center - tol);
+      const hi = Math.min(freqDb.length - 1, center + tol);
+      let best = -100;
+      for (let b = lo; b <= hi; b++) {
+        if (freqDb[b] > best) best = freqDb[b];
+      }
+      return best;
+    };
+
+    const db1 = localMaxNear(f0);
+    const db2 = localMaxNear(f0 * 2);
+    const db3 = localMaxNear(f0 * 3);
+
+    // Must have strong energy at f0 itself
+    if (db1 < peakDb - 24) return 0;
+
+    // Singing vowels contain overtones at 2*f0 and 3*f0 (unlike pure sine/flute or sub-bass)
+    let score = 0.25;
+    if (f0 * 2 <= 2150 && db2 >= peakDb - 26) score += 0.4;
+    if (f0 * 3 <= 2150 && db3 >= peakDb - 30) score += 0.35;
+    if (f0 * 2 > 2150 && db1 >= peakDb - 10) score += 0.5; // High soprano where 2*f0 exceeds 2.2k
+
+    return Math.min(1.0, score);
   }
 
   private detectFundamental(
@@ -268,7 +525,6 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    // Lock Sruthi with 22% hysteresis once enough samples accumulate
     if (
       this.stableTonicPc !== null &&
       this.sampleCount >= MIN_CHROMA_SAMPLES_FOR_LOCK &&
@@ -327,7 +583,6 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    // Before minimum lock window, don't lock prematurely
     if (this.sampleCount < MIN_CHROMA_SAMPLES_FOR_LOCK) {
       return { ragam: bestRagam, activeSwaras };
     }
@@ -337,7 +592,6 @@ export class LiveAudioMusicAnalyzer {
       return { ragam: bestRagam, activeSwaras };
     }
 
-    // Keep locked Raagam unless a challenger decisively beats it across 4 consecutive snapshots
     if (bestRagam.english !== this.lockedRagam.english && bestScore > lockedScore * 1.18) {
       if (this.challengerRagam?.english === bestRagam.english) {
         this.challengerStreak++;
@@ -413,8 +667,8 @@ export class LiveAudioMusicAnalyzer {
       onset[i] = Math.max(0, uniform[i] - mean * 1.06);
     }
 
-    const minLag = 8; // 187.5 BPM
-    const maxLag = Math.min(27, Math.floor(gridLen / 2.2)); // ~55.5 BPM
+    const minLag = 8;
+    const maxLag = Math.min(27, Math.floor(gridLen / 2.2));
     if (maxLag <= minLag) {
       return {
         bpm: this.stableBpm ?? 0,
@@ -451,7 +705,6 @@ export class LiveAudioMusicAnalyzer {
       }
     }
 
-    // Only vote into BPM histogram & meter accumulator when rhythmic periodicity is clear
     if (bestRawAcf >= 0.22) {
       let refinedLag = bestLag;
       if (bestLag > minLag && bestLag < maxLag) {
@@ -466,14 +719,12 @@ export class LiveAudioMusicAnalyzer {
 
       const candBpm = Math.round(60 / (refinedLag * RESAMPLE_DT_SEC));
       if (candBpm >= 55 && candBpm <= 185) {
-        // Spread vote across +-1 BPM bin for clean histogram peak
         this.bpmHistogram[candBpm - 1] += bestRawAcf * 0.5;
         this.bpmHistogram[candBpm] += bestRawAcf * 1.0;
         this.bpmHistogram[candBpm + 1] += bestRawAcf * 0.5;
       }
     }
 
-    // Pick dominant BPM peak from cumulative song histogram
     let histPeakBpm = 0;
     let histPeakVal = 0;
     for (let b = 55; b <= 185; b++) {
@@ -496,7 +747,6 @@ export class LiveAudioMusicAnalyzer {
 
     const activeBpm = this.stableBpm ?? 0;
 
-    // Gate Time Signature accumulation on rhythmic frames
     if (activeBpm > 0 && bestRawAcf >= 0.22) {
       const beatLag = 60 / (activeBpm * RESAMPLE_DT_SEC);
       if (gridLen >= beatLag * 4.5) {
@@ -541,7 +791,7 @@ export class LiveAudioMusicAnalyzer {
     };
   }
 
-  getSnapshot(songId: string, isAnalyzing: boolean): SongRagamAnalysis {
+  getSnapshot(songId: string, isAnalyzing: boolean, nowMs: number = performance.now()): SongRagamAnalysis {
     const tonicPc = this.estimateTonicPc();
     const sruthi = SRUTHI_TABLE[tonicPc] ?? SRUTHI_TABLE[0];
 
@@ -551,6 +801,34 @@ export class LiveAudioMusicAnalyzer {
     }
     const maxRel = Math.max(...relChroma, 1e-6);
     const swaraWeights = relChroma.map((v) => Math.round((v / maxRel) * 100));
+
+    // Vocal-only swara weights relative to Sruthi
+    const vocalRel = new Array<number>(12);
+    for (let i = 0; i < 12; i++) {
+      vocalRel[i] = this.vocalPcAccum[(tonicPc + i) % 12];
+    }
+    const maxVocalRel = Math.max(...vocalRel, 0);
+    const vocalSwaraWeights =
+      maxVocalRel > 0.08
+        ? vocalRel.map((v) => Math.round((v / maxVocalRel) * 100))
+        : new Array<number>(12).fill(0);
+
+    const vocalActiveSwaras = SWARA_LABELS_SHORT.filter(
+      (_, idx) => vocalSwaraWeights[idx] >= 22
+    );
+
+    const isVocalActive =
+      isAnalyzing &&
+      this.lastVocalPc !== null &&
+      nowMs - this.lastVocalAtMs <= VOCAL_ACTIVE_HOLD_MS;
+
+    let currentVocalSwara: string | null = null;
+    let currentVocalSwaraTamil: string | null = null;
+    if (isVocalActive && this.lastVocalPc !== null) {
+      const relIdx = (this.lastVocalPc - tonicPc + 12) % 12;
+      currentVocalSwara = SWARA_LABELS_SHORT[relIdx];
+      currentVocalSwaraTamil = SWARA_LABELS_TAMIL[relIdx];
+    }
 
     const { ragam, activeSwaras } = this.selectStableRagam(relChroma);
     const { bpm, timeSignature } = this.estimateTempoAndMeter();
@@ -575,6 +853,11 @@ export class LiveAudioMusicAnalyzer {
       tempoLabelTamil: getTempoLabelTamil(bpm),
       swaraWeights,
       activeSwaras,
+      vocalSwaraWeights,
+      vocalActiveSwaras,
+      currentVocalSwara,
+      currentVocalSwaraTamil,
+      isVocalActive,
       source: 'live',
       isAnalyzing,
       sampleCount: this.sampleCount,

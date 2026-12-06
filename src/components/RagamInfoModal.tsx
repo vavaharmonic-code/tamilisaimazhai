@@ -17,6 +17,7 @@ import { Song, SongRagamAnalysis, ThemeDefinition } from '../types/music';
 import {
   findCuratedSongRagam,
   isMedleyOrGenericTrack,
+  SWARA_LABELS_SHORT,
   SWARA_LABELS_TAMIL,
 } from '../utils/ragamKnowledge';
 import { formatSongTitle } from '../utils/tamilMetadata';
@@ -141,7 +142,12 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
     ? TA.ragam.detecting
     : '';
 
-  const swaraWeights = musicAnalysis?.swaraWeights ?? Array(12).fill(0);
+  const vocalSwaraWeights = musicAnalysis?.vocalSwaraWeights ?? Array(12).fill(0);
+  const vocalActiveSwaras = musicAnalysis?.vocalActiveSwaras ?? [];
+  const isVocalActive = Boolean(musicAnalysis?.isVocalActive);
+  const currentVocalSwara = musicAnalysis?.currentVocalSwara ?? null;
+  const currentVocalSwaraTamil = musicAnalysis?.currentVocalSwaraTamil ?? null;
+  const hasVocalActivity = vocalActiveSwaras.length > 0;
   const subtitleParts = currentSong
     ? [
         currentSong.movie && currentSong.movie !== 'தமிழ் தொகுப்பு' ? currentSong.movie : '',
@@ -514,7 +520,7 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
               </div>
             </div>
 
-            {/* 12-Swara Live Activity Strip */}
+            {/* 12-Swara Vocal-Only Live Capture Strip */}
             <div
               className="rounded-2xl px-3 py-2.5 border"
               style={{
@@ -522,36 +528,66 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
                 borderColor: theme.border,
               }}
             >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
-                  {TA.ragam.swarasLabel}
-                </span>
-                {hasLiveSamples && (
-                  <span className="text-[10.5px] font-mono-num" style={{ color: theme.accent }}>
-                    {musicAnalysis!.activeSwaras.join(' ')}
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[11px] font-semibold truncate" style={{ color: theme.textMuted }}>
+                    {TA.ragam.swarasLabel}
                   </span>
-                )}
+                  {isVocalActive && currentVocalSwaraTamil && currentVocalSwara && (
+                    <span
+                      className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: `${theme.accent}24`,
+                        color: theme.accent,
+                      }}
+                    >
+                      {TA.ragam.vocalNow}: {currentVocalSwaraTamil} ({currentVocalSwara})
+                    </span>
+                  )}
+                </div>
+
+                {hasVocalActivity ? (
+                  <span className="text-[10.5px] font-mono-num shrink-0" style={{ color: theme.accent }}>
+                    {vocalActiveSwaras.join(' ')}
+                  </span>
+                ) : isPlaying ? (
+                  <span className="text-[10px] truncate" style={{ color: theme.textMuted }}>
+                    {TA.ragam.waitingForVocal}
+                  </span>
+                ) : null}
               </div>
               <div className="grid grid-cols-12 gap-1 items-end">
                 {SWARA_LABELS_TAMIL.map((label, idx) => {
-                  const weight = swaraWeights[idx] ?? 0;
-                  const isActive = weight >= 32;
+                  const weight = vocalSwaraWeights[idx] ?? 0;
+                  const isCurrentSung = Boolean(
+                    isVocalActive && currentVocalSwara === SWARA_LABELS_SHORT[idx]
+                  );
+                  const isActive = isCurrentSung || weight >= 24;
                   return (
                     <div key={label} className="flex flex-col items-center gap-1">
                       <div
-                        className="w-full h-6 rounded-md flex items-end overflow-hidden p-[1px]"
-                        style={{ backgroundColor: theme.surface }}
+                        className="w-full h-6 rounded-md flex items-end overflow-hidden p-[1px] transition-shadow duration-150"
+                        style={{
+                          backgroundColor: theme.surface,
+                          boxShadow: isCurrentSung ? `0 0 0 1.5px ${theme.accent}` : 'none',
+                        }}
                       >
                         <div
-                          className="w-full rounded-sm transition-all duration-300"
+                          className="w-full rounded-sm transition-all duration-150"
                           style={{
-                            height: `${Math.max(12, weight)}%`,
-                            backgroundColor: isActive ? theme.accent : `${theme.textMuted}55`,
+                            height: `${isCurrentSung ? 100 : Math.max(8, weight)}%`,
+                            backgroundColor: isCurrentSung
+                              ? theme.accent
+                              : isActive
+                              ? `${theme.accent}CC`
+                              : `${theme.textMuted}40`,
                           }}
                         />
                       </div>
                       <span
-                        className="text-[9px] sm:text-[10px] font-semibold leading-none"
+                        className={`text-[9px] sm:text-[10px] leading-none ${
+                          isCurrentSung ? 'font-bold' : 'font-semibold'
+                        }`}
                         style={{ color: isActive ? theme.accent : theme.textMuted }}
                       >
                         {label}

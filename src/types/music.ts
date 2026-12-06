@@ -125,6 +125,11 @@ export interface SongRagamAnalysis {
   tempoLabelTamil: string;
   swaraWeights: number[];
   activeSwaras: string[];
+  vocalSwaraWeights: number[];
+  vocalActiveSwaras: string[];
+  currentVocalSwara: string | null;
+  currentVocalSwaraTamil: string | null;
+  isVocalActive: boolean;
   source: 'live' | 'ai+live' | 'ai';
   isAnalyzing: boolean;
   sampleCount: number;
