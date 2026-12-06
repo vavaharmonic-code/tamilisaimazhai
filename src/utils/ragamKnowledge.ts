@@ -227,7 +227,106 @@ export const CARNATIC_RAGAS: CarnaticRagamProfile[] = [
     arohanam: 'S R2 M1 P D2 S',
     avarohanam: 'S N3 D2 P M1 G3 R2 S',
   },
+  {
+    tamil: 'நாட்டை',
+    english: 'Nattai',
+    intervals: [0, 3, 4, 5, 7, 11],
+    arohanam: 'S R3 G3 M1 P D3 N3 S',
+    avarohanam: 'S N3 P M1 R3 S',
+  },
+  {
+    tamil: 'ரீதிகௌளை',
+    english: 'Reethigowlai',
+    intervals: [0, 2, 3, 5, 7, 9, 10],
+    arohanam: 'S G2 R2 G2 M1 N2 D2 M1 N2 N2 S',
+    avarohanam: 'S N2 D2 M1 G2 M1 P M1 G2 R2 S',
+  },
 ];
+
+export interface CuratedSongRagam {
+  pattern: RegExp;
+  raagamTamil: string;
+  raagamEnglish: string;
+  arohanam: string;
+  avarohanam: string;
+  noteTamil?: string;
+}
+
+const CURATED_SONG_RAGAS: CuratedSongRagam[] = [
+  {
+    pattern: /\bpani\s*vizhum\b/i,
+    raagamTamil: 'நாட்டை',
+    raagamEnglish: 'Nattai',
+    arohanam: 'S R3 G3 M1 P D3 N3 S',
+    avarohanam: 'S N3 P M1 R3 S',
+    noteTamil: 'இளையராஜாவின் "நினைவெல்லாம் நித்யா" — நாட்டை ராக அமைப்பு.',
+  },
+  {
+    pattern: /\bpadariyae?n\s*padippariyae?n\b/i,
+    raagamTamil: 'சாரமதி',
+    raagamEnglish: 'Saramati',
+    arohanam: 'S R2 G2 M1 P D1 N2 S',
+    avarohanam: 'S N2 D1 M1 G2 S',
+    noteTamil: '"சிந்து பைரவி" படத்தில் சாரமதி ராகத்தில் அமைந்த பாடல்.',
+  },
+  {
+    pattern: /\bpillai\s*nila\b/i,
+    raagamTamil: 'மோகனம்',
+    raagamEnglish: 'Mohanam',
+    arohanam: 'S R2 G3 P D2 S',
+    avarohanam: 'S D2 P G3 R2 S',
+    noteTamil: 'மோகன ராகச் சாயலில் அமைந்த மெல்லிசைப் பாடல்.',
+  },
+  {
+    pattern: /\bpoonkadhavae|poongathave\b/i,
+    raagamTamil: 'மாயாமாளவகௌளை',
+    raagamEnglish: 'Mayamalavagowla',
+    arohanam: 'S R1 G3 M1 P D1 N3 S',
+    avarohanam: 'S N3 D1 P M1 G3 R1 S',
+    noteTamil: '"நிழல்கள்" படத்தில் மாயாமாளவகௌளை ராகத்தில் அமைந்த பாடல்.',
+  },
+  {
+    pattern: /\bvaseegara\b/i,
+    raagamTamil: 'நடபைரவி',
+    raagamEnglish: 'Natabhairavi',
+    arohanam: 'S R2 G2 M1 P D1 N2 S',
+    avarohanam: 'S N2 D1 P M1 G2 R2 S',
+    noteTamil: '"மின்னலே" படத்தில் நடபைரவி ராகச் சாயலில் அமைந்த பாடல்.',
+  },
+  {
+    pattern: /\buyire\s*uyire\b/i,
+    raagamTamil: 'ஹரிகாம்போஜி',
+    raagamEnglish: 'Harikambhoji',
+    arohanam: 'S R2 G3 M1 P D2 N2 S',
+    avarohanam: 'S N2 D2 P M1 G3 R2 S',
+    noteTamil: '"பம்பாய்" படத்தில் ஹரிகாம்போஜி ராகச் சாயலில் அமைந்த பாடல்.',
+  },
+  {
+    pattern: /\bvennilave\s*vennilave\b/i,
+    raagamTamil: 'கீரவாணி',
+    raagamEnglish: 'Keeravani',
+    arohanam: 'S R2 G2 M1 P D1 N3 S',
+    avarohanam: 'S N3 D1 P M1 G2 R2 S',
+    noteTamil: '"மின்சார கனவு" படத்தில் கீரவாணி ராகத்தில் அமைந்த பாடல்.',
+  },
+  {
+    pattern: /\bvenmathiye\b/i,
+    raagamTamil: 'ரீதிகௌளை',
+    raagamEnglish: 'Reethigowlai',
+    arohanam: 'S G2 R2 G2 M1 N2 D2 M1 N2 N2 S',
+    avarohanam: 'S N2 D2 M1 G2 M1 P M1 G2 R2 S',
+    noteTamil: '"மின்னலே" படத்தில் ரீதிகௌளை ராகச் சாயலில் அமைந்த பாடல்.',
+  },
+];
+
+export function findCuratedSongRagam(title: string, fileName: string): CuratedSongRagam | null {
+  if (isMedleyOrGenericTrack(title, fileName)) return null;
+  const hay = `${title} ${fileName}`;
+  for (const entry of CURATED_SONG_RAGAS) {
+    if (entry.pattern.test(hay)) return entry;
+  }
+  return null;
+}
 
 export function isMedleyOrGenericTrack(title: string, fileName: string): boolean {
   const combined = `${title} ${fileName}`;

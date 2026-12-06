@@ -173,7 +173,7 @@ export function useAudioPlayer({
       analyser.fftSize = 64;
       analyser.smoothingTimeConstant = 0.78;
 
-      // High-resolution parallel tap before gainNode for live Sruthi, Tempo & Swara analysis
+      // High-resolution parallel tap directly from source (before EQ) for accurate Sruthi, Tempo & Swara analysis
       const analysisAnalyser = ctx.createAnalyser();
       analysisAnalyser.fftSize = 8192;
       analysisAnalyser.smoothingTimeConstant = 0.55;
@@ -190,7 +190,7 @@ export function useAudioPlayer({
       gainNode.connect(analyser);
       analyser.connect(ctx.destination);
 
-      compressor.connect(analysisAnalyser);
+      source.connect(analysisAnalyser);
       analysisAnalyser.connect(silentGain);
       silentGain.connect(ctx.destination);
 
@@ -642,7 +642,7 @@ export function useAudioPlayer({
   // Live Web Audio DSP analysis for Sruthi, Tempo (BPM), Time Signature, and Swaras
   useEffect(() => {
     if (!isPlaying || !currentSongId) {
-      if (currentSongId && musicAnalyzerRef.current.getSampleCount() >= 8) {
+      if (currentSongId && musicAnalyzerRef.current.getSampleCount() >= 40) {
         const finalSnap = musicAnalyzerRef.current.getSnapshot(currentSongId, false);
         musicAnalysisCacheRef.current.set(currentSongId, finalSnap);
         setMusicAnalysis(finalSnap);
@@ -659,7 +659,7 @@ export function useAudioPlayer({
       if (!updated) return;
       ticks++;
       const count = musicAnalyzerRef.current.getSampleCount();
-      if (count === 12 || (count >= 12 && ticks % 10 === 0)) {
+      if (count === 40 || (count >= 40 && ticks % 20 === 0)) {
         const snap = musicAnalyzerRef.current.getSnapshot(currentSongId, true);
         musicAnalysisCacheRef.current.set(currentSongId, snap);
         setMusicAnalysis(snap);

@@ -14,7 +14,11 @@ import {
 import { TA } from '../constants/i18n';
 import { fetchSongRagamInsight, RagamAiInsight } from '../services/ragamApi';
 import { Song, SongRagamAnalysis, ThemeDefinition } from '../types/music';
-import { isMedleyOrGenericTrack, SWARA_LABELS_TAMIL } from '../utils/ragamKnowledge';
+import {
+  findCuratedSongRagam,
+  isMedleyOrGenericTrack,
+  SWARA_LABELS_TAMIL,
+} from '../utils/ragamKnowledge';
 import { formatSongTitle } from '../utils/tamilMetadata';
 
 interface RagamInfoModalProps {
@@ -58,7 +62,10 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
     let cancelled = false;
     setAiInsight(null);
 
-    if (isMedleyOrGenericTrack(currentSong.title, currentSong.fileName)) {
+    if (
+      isMedleyOrGenericTrack(currentSong.title, currentSong.fileName) ||
+      findCuratedSongRagam(currentSong.title, currentSong.fileName)
+    ) {
       setIsLoadingAi(false);
       return;
     }
@@ -87,18 +94,28 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
   const isMedley = currentSong
     ? isMedleyOrGenericTrack(currentSong.title, currentSong.fileName)
     : false;
-  const hasLiveSamples = Boolean(musicAnalysis && musicAnalysis.sampleCount >= 8);
+  const curatedRagam = currentSong
+    ? findCuratedSongRagam(currentSong.title, currentSong.fileName)
+    : null;
+  const hasLiveSamples = Boolean(musicAnalysis && musicAnalysis.sampleCount >= 40);
   const hasLiveTempo = Boolean(musicAnalysis && musicAnalysis.tempoBpm > 0);
 
   const raagamTamil =
+    curatedRagam?.raagamTamil ||
     aiInsight?.raagamTamil ||
-    (hasLiveSamples ? musicAnalysis!.raagamTamil : isLoadingAi ? TA.ragam.detecting : '—');
+    (hasLiveSamples ? musicAnalysis!.raagamTamil : isPlaying || isLoadingAi ? TA.ragam.detecting : '—');
   const raagamEnglish =
+    curatedRagam?.raagamEnglish ||
     aiInsight?.raagamEnglish ||
     (hasLiveSamples ? musicAnalysis!.raagamEnglish : '');
-  const arohanam = aiInsight?.arohanam || (hasLiveSamples ? musicAnalysis!.arohanam : undefined);
+  const arohanam =
+    curatedRagam?.arohanam ||
+    aiInsight?.arohanam ||
+    (hasLiveSamples ? musicAnalysis!.arohanam : undefined);
   const avarohanam =
-    aiInsight?.avarohanam || (hasLiveSamples ? musicAnalysis!.avarohanam : undefined);
+    curatedRagam?.avarohanam ||
+    aiInsight?.avarohanam ||
+    (hasLiveSamples ? musicAnalysis!.avarohanam : undefined);
 
   const timeSignature = hasLiveTempo
     ? musicAnalysis!.timeSignature
@@ -269,9 +286,9 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
                     <span>{isPlaying ? TA.ragam.playingNow : TA.ragam.pausedNow}</span>
                   </span>
 
-                  {(aiInsight || hasLiveSamples) && (
+                  {(curatedRagam || aiInsight || hasLiveSamples) && (
                     <span className="text-[10px] truncate" style={{ color: theme.textMuted }}>
-                      {aiInsight ? TA.ragam.aiPlusLive : TA.ragam.liveAnalyzed}
+                      {curatedRagam || aiInsight ? TA.ragam.aiPlusLive : TA.ragam.liveAnalyzed}
                     </span>
                   )}
                 </div>
@@ -545,9 +562,9 @@ export const RagamInfoModal: React.FC<RagamInfoModalProps> = ({
               </div>
             </div>
 
-            {(aiInsight?.noteTamil || isMedley) && (
+            {(curatedRagam?.noteTamil || aiInsight?.noteTamil || isMedley) && (
               <p className="text-[11.5px] px-1 leading-relaxed" style={{ color: theme.textMuted }}>
-                {aiInsight?.noteTamil || TA.ragam.medleyNote}
+                {curatedRagam?.noteTamil || aiInsight?.noteTamil || TA.ragam.medleyNote}
               </p>
             )}
 
