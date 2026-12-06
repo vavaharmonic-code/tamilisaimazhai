@@ -468,6 +468,7 @@ export default function App() {
     if (
       !player.isPlaying ||
       !player.currentSongId ||
+      selectedCategory === 'ragam' ||
       isExited ||
       Boolean(editingSong) ||
       createPlaylistOpen ||
@@ -552,6 +553,7 @@ export default function App() {
     deletePlaylistTarget,
     activeListSongs,
     devotionalCatalogs,
+    selectedCategory,
     songs,
   ]);
 
@@ -993,6 +995,9 @@ export default function App() {
           devotionalSub={devotionalSub}
           onSelectDevotionalSub={handleSelectDevotionalSub}
           scrollToPlayingTrigger={scrollToPlayingTrigger}
+          isRagamView={selectedCategory === 'ragam'}
+          currentSong={player.currentSong}
+          musicAnalysis={player.musicAnalysis}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
           onTogglePlayPause={() => void player.togglePlayPause()}
           onToggleFavorite={handleToggleFavorite}

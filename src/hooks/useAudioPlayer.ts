@@ -8,7 +8,8 @@ import {
   prefetchPublicDriveSong,
 } from '../services/driveApi';
 import { getOfflineAudioBlob } from '../services/offlineDb';
-import { EqPresetId, RepeatMode, Song } from '../types/music';
+import { EqPresetId, RepeatMode, Song, SongRagamAnalysis } from '../types/music';
+import { LiveAudioMusicAnalyzer } from '../utils/audioMusicAnalyzer';
 import { formatSongTitle } from '../utils/tamilMetadata';
 
 interface UseAudioPlayerOptions {
@@ -27,6 +28,9 @@ export function useAudioPlayer({
   const filtersRef = useRef<BiquadFilterNode[]>([]);
   const gainNodeRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const analysisAnalyserRef = useRef<AnalyserNode | null>(null);
+  const musicAnalyzerRef = useRef<LiveAudioMusicAnalyzer>(new LiveAudioMusicAnalyzer());
+  const musicAnalysisCacheRef = useRef<Map<string, SongRagamAnalysis>>(new Map());
   const objectUrlRef = useRef<string | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const playRequestIdRef = useRef<number>(0);
@@ -50,6 +54,7 @@ export function useAudioPlayer({
   const [sleepTimerMin, setSleepTimerMinState] = useState<number>(0);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [spectrumBars, setSpectrumBars] = useState<number[]>(Array(16).fill(12));
+  const [musicAnalysis, setMusicAnalysis] = useState<SongRagamAnalysis | null>(null);
 
   const currentSong = currentSongId ? songsById.get(currentSongId) ?? null : null;
 
@@ -168,6 +173,13 @@ export function useAudioPlayer({
       analyser.fftSize = 64;
       analyser.smoothingTimeConstant = 0.78;
 
+      // High-resolution parallel tap before gainNode for live Sruthi, Tempo & Swara analysis
+      const analysisAnalyser = ctx.createAnalyser();
+      analysisAnalyser.fftSize = 8192;
+      analysisAnalyser.smoothingTimeConstant = 0.55;
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+
       let node: AudioNode = source;
       for (const f of filters) {
         node.connect(f);
@@ -178,11 +190,16 @@ export function useAudioPlayer({
       gainNode.connect(analyser);
       analyser.connect(ctx.destination);
 
+      compressor.connect(analysisAnalyser);
+      analysisAnalyser.connect(silentGain);
+      silentGain.connect(ctx.destination);
+
       audioRef.current.volume = 1;
       audioCtxRef.current = ctx;
       filtersRef.current = filters;
       gainNodeRef.current = gainNode;
       analyserRef.current = analyser;
+      analysisAnalyserRef.current = analysisAnalyser;
 
       if (ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
@@ -612,6 +629,48 @@ export function useAudioPlayer({
     };
   }, [isPlaying]);
 
+  // Reset live analyzer when song changes, restoring any cached analysis for that song
+  useEffect(() => {
+    musicAnalyzerRef.current.reset();
+    if (!currentSongId) {
+      setMusicAnalysis(null);
+      return;
+    }
+    setMusicAnalysis(musicAnalysisCacheRef.current.get(currentSongId) ?? null);
+  }, [currentSongId]);
+
+  // Live Web Audio DSP analysis for Sruthi, Tempo (BPM), Time Signature, and Swaras
+  useEffect(() => {
+    if (!isPlaying || !currentSongId) {
+      if (currentSongId && musicAnalyzerRef.current.getSampleCount() >= 8) {
+        const finalSnap = musicAnalyzerRef.current.getSnapshot(currentSongId, false);
+        musicAnalysisCacheRef.current.set(currentSongId, finalSnap);
+        setMusicAnalysis(finalSnap);
+      }
+      return;
+    }
+
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      const updated = musicAnalyzerRef.current.processFrame(
+        analysisAnalyserRef.current,
+        performance.now()
+      );
+      if (!updated) return;
+      ticks++;
+      const count = musicAnalyzerRef.current.getSampleCount();
+      if (count === 12 || (count >= 12 && ticks % 10 === 0)) {
+        const snap = musicAnalyzerRef.current.getSnapshot(currentSongId, true);
+        musicAnalysisCacheRef.current.set(currentSongId, snap);
+        setMusicAnalysis(snap);
+      }
+    }, 50);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [isPlaying, currentSongId]);
+
   useEffect(() => {
     if (!sleepEndsAt) return;
     const interval = window.setInterval(() => {
@@ -678,6 +737,7 @@ export function useAudioPlayer({
     eqGains,
     sleepTimerMin,
     spectrumBars,
+    musicAnalysis,
     playSong,
     restoreSong,
     togglePlayPause,

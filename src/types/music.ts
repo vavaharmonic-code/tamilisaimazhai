@@ -109,3 +109,25 @@ export interface DriveScanProgress {
   foundSongs: number;
   currentFolder: string;
 }
+
+export interface SongRagamAnalysis {
+  songId: string;
+  raagamTamil: string;
+  raagamEnglish: string;
+  arohanam?: string;
+  avarohanam?: string;
+  timeSignature: string;
+  taalamTamil: string;
+  sruthiNote: string;
+  sruthiKattai: string;
+  sruthiHz?: number;
+  tempoBpm: number;
+  tempoLabelTamil: string;
+  swaraWeights: number[];
+  activeSwaras: string[];
+  source: 'live' | 'ai+live' | 'ai';
+  isAnalyzing: boolean;
+  sampleCount: number;
+  noteTamil?: string;
+  updatedAt: number;
+}
