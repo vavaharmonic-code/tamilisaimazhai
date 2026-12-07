@@ -90,6 +90,8 @@ export const TA = {
     pianoLabel: 'பியானோ',
     fluteLabel: 'புல்லாங்குழல்',
     downloadMidi: 'மிடி பதிவிறக்கம்',
+    downloadMp3: 'ரிங்டோன் பதிவிறக்கம்',
+    clearSwarasBtn: 'சுரங்களை அழி',
     exportingRingtone: 'தயாராகிறது...',
     viewCompletedSheet: 'முடிந்த பாடலின் சுரங்கள்',
     playBtn: 'இசை',

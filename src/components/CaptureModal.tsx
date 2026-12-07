@@ -9,6 +9,7 @@ import {
   Plus,
   RotateCcw,
   Square,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -90,7 +91,9 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
 
   const [isExportingPng, setIsExportingPng] = useState(false);
   const [isExportingMp3, setIsExportingMp3] = useState(false);
-  const [showInstrumentPicker, setShowInstrumentPicker] = useState(false);
+  const [exportPickerMode, setExportPickerMode] = useState<'midi' | 'mp3' | null>(
+    null
+  );
   const [selectedInstrument, setSelectedInstrument] =
     useState<InstrumentSoundId>('violin');
 
@@ -902,19 +905,23 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               <span>{TA.ragam.downloadPng}</span>
             </button>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               <button
                 type="button"
                 disabled={!hasExportableVocalSwaras}
-                onClick={() => setShowInstrumentPicker((prev) => !prev)}
+                onClick={() =>
+                  setExportPickerMode((prev) => (prev === 'midi' ? null : 'midi'))
+                }
                 title={TA.ragam.instrumentBtn}
                 aria-label={TA.ragam.instrumentBtn}
                 className="py-2.5 px-2 rounded-xl inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-45 disabled:cursor-not-allowed"
                 style={{
-                  backgroundColor: showInstrumentPicker
-                    ? `${theme.accent}24`
-                    : theme.surfaceElevated,
-                  color: showInstrumentPicker ? theme.accent : theme.textPrimary,
+                  backgroundColor:
+                    exportPickerMode === 'midi'
+                      ? `${theme.accent}24`
+                      : theme.surfaceElevated,
+                  color:
+                    exportPickerMode === 'midi' ? theme.accent : theme.textPrimary,
                 }}
               >
                 <Music className="w-4 h-4 shrink-0" />
@@ -923,13 +930,19 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               <button
                 type="button"
                 disabled={!hasExportableVocalSwaras || isExportingMp3}
-                onClick={() => void handleDownloadRingtone()}
+                onClick={() =>
+                  setExportPickerMode((prev) => (prev === 'mp3' ? null : 'mp3'))
+                }
                 title={TA.ragam.ringtoneBtn}
                 aria-label={TA.ragam.ringtoneBtn}
                 className="py-2.5 px-2 rounded-xl inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-45 disabled:cursor-not-allowed"
                 style={{
-                  backgroundColor: theme.surfaceElevated,
-                  color: theme.textPrimary,
+                  backgroundColor:
+                    exportPickerMode === 'mp3'
+                      ? `${theme.accent}24`
+                      : theme.surfaceElevated,
+                  color:
+                    exportPickerMode === 'mp3' ? theme.accent : theme.textPrimary,
                 }}
               >
                 {isExportingMp3 ? (
@@ -937,6 +950,28 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
                 ) : (
                   <Bell className="w-4 h-4 shrink-0" />
                 )}
+              </button>
+
+              <button
+                type="button"
+                disabled={
+                  (!hasExportableVocalSwaras && !canDownloadPng) ||
+                  isCapturing ||
+                  isTranscribing
+                }
+                onClick={() => {
+                  setExportPickerMode(null);
+                  resetCapture();
+                }}
+                title={TA.ragam.clearSwarasBtn}
+                aria-label={TA.ragam.clearSwarasBtn}
+                className="py-2.5 px-2 rounded-xl inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-45 disabled:cursor-not-allowed"
+                style={{
+                  backgroundColor: theme.surfaceElevated,
+                  color: theme.textPrimary,
+                }}
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
               </button>
 
               <button
@@ -952,7 +987,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               </button>
             </div>
 
-            {showInstrumentPicker && (
+            {exportPickerMode && (
               <div
                 className="rounded-2xl p-3 flex flex-col gap-2.5"
                 style={{ backgroundColor: theme.surfaceElevated }}
@@ -987,19 +1022,39 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  disabled={!hasExportableVocalSwaras}
-                  onClick={() => handleDownloadMidi(selectedInstrument)}
-                  className="w-full py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45"
-                  style={{
-                    backgroundColor: theme.accent,
-                    color: theme.accentText,
-                  }}
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{TA.ragam.downloadMidi}</span>
-                </button>
+                {exportPickerMode === 'midi' ? (
+                  <button
+                    type="button"
+                    disabled={!hasExportableVocalSwaras}
+                    onClick={() => handleDownloadMidi(selectedInstrument)}
+                    className="w-full py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45"
+                    style={{
+                      backgroundColor: theme.accent,
+                      color: theme.accentText,
+                    }}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{TA.ragam.downloadMidi}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!hasExportableVocalSwaras || isExportingMp3}
+                    onClick={() => void handleDownloadRingtone()}
+                    className="w-full py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45"
+                    style={{
+                      backgroundColor: theme.accent,
+                      color: theme.accentText,
+                    }}
+                  >
+                    {isExportingMp3 ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    <span>{TA.ragam.downloadMp3}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
