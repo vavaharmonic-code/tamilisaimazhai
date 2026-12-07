@@ -8,7 +8,6 @@ import {
   Heart,
   ListMusic,
   Loader2,
-  Mic,
   Music2,
   Pause,
   Play,
@@ -1345,7 +1344,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png?v=2' },
               { id: 'devotional', label: 'Devotional', image: '/assets/categories/devotional.png?v=2' },
               { id: 'ragam', label: 'Ragam', image: '/assets/categories/ragam.png?v=3' },
-              { id: 'capture', label: 'Capture', image: '' },
+              { id: 'capture', label: 'Capture', image: '/assets/categories/capture.png?v=1' },
               { id: 'developer', label: 'Developer', image: '/assets/categories/developer.png?v=2' },
             ] as const
           ).map((cat) => {
@@ -1390,18 +1389,12 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         : '0 6px 14px rgba(0, 0, 0, 0.25)',
                     }}
                   >
-                    {cat.image ? (
-                      <img
-                        src={cat.image}
-                        alt={cat.label}
-                        draggable={false}
-                        className="w-full h-full object-cover block pointer-events-none"
-                      />
-                    ) : (
-                      <span className="w-full h-full flex items-center justify-center">
-                        <Mic className="w-6 h-6 sm:w-7 sm:h-7 text-white drop-shadow" />
-                      </span>
-                    )}
+                    <img
+                      src={cat.image}
+                      alt={cat.label}
+                      draggable={false}
+                      className="w-full h-full object-cover block pointer-events-none"
+                    />
                     {/* Diagonal Glass Specular Gloss Overlay on Selected Circle */}
                     {active && (
                       <span
