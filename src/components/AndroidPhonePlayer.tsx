@@ -120,6 +120,7 @@ interface AndroidPhonePlayerProps {
   selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'capture' | 'developer' | null;
   isRagamModalOpen?: boolean;
   isCaptureModalOpen?: boolean;
+  isDeveloperModalOpen?: boolean;
   onSelectCategory: (
     category: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'capture' | 'developer' | null
   ) => void;
@@ -170,6 +171,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   selectedCategory,
   isRagamModalOpen = false,
   isCaptureModalOpen = false,
+  isDeveloperModalOpen = false,
   onSelectCategory,
   refreshTrigger = 0,
 }) => {
@@ -1353,13 +1355,15 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                 ? Boolean(isRagamModalOpen)
                 : cat.id === 'capture'
                 ? Boolean(isCaptureModalOpen)
+                : cat.id === 'developer'
+                ? Boolean(isDeveloperModalOpen)
                 : selectedCategory === cat.id;
             return (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() =>
-                  cat.id === 'ragam' || cat.id === 'capture'
+                  cat.id === 'ragam' || cat.id === 'capture' || cat.id === 'developer'
                     ? onSelectCategory(cat.id)
                     : onSelectCategory(selectedCategory === cat.id ? null : cat.id)
                 }
