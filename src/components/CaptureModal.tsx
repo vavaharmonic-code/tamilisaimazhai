@@ -29,6 +29,12 @@ import {
   SRUTHI_TABLE,
 } from '../utils/ragamKnowledge';
 import {
+  listBank0Presets,
+  loadMasterpieceSf2,
+  MASTERPIECE_SF2_FEATURED_PRESETS,
+  Sf2PresetOption,
+} from '../utils/sf2SoundfontSynth';
+import {
   downloadSwarasMidi,
   downloadSwarasRingtoneMp3,
 } from '../utils/swaraAudioExport';
@@ -94,8 +100,9 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
   const [exportPickerMode, setExportPickerMode] = useState<'midi' | 'mp3' | null>(
     null
   );
-  const [selectedInstrument, setSelectedInstrument] =
-    useState<InstrumentSoundId>('violin');
+  const [selectedSf2Program, setSelectedSf2Program] = useState<number>(40); // Solo Violin Room
+  const [sf2AllPresets, setSf2AllPresets] = useState<Sf2PresetOption[]>([]);
+  const [isLoadingSf2List, setIsLoadingSf2List] = useState(false);
 
   // Metronome state
   const [metronomeOn, setMetronomeOn] = useState(false);
@@ -130,13 +137,16 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
       : activeSruthiInfo.baseHz
     : null;
 
-  // Push chosen Sruthi & Metronome reference directly into live analyzer
+  // Push chosen Sruthi, Drone guard & Metronome reference directly into live analyzer
   useEffect(() => {
     setReferenceOptions({
       forcedTonicPc: selectedSruthiPc,
       forcedTonicHz: activeSruthiHz,
       forcedBpm: metronomeOn ? metronomeBpm : null,
       forcedTimeSignature: metronomeOn ? metronomeMeter : null,
+      droneActive: droneOn,
+      droneSaHz: droneOn ? activeSruthiHz : null,
+      metronomeActive: metronomeOn,
     });
   }, [
     selectedSruthiPc,
@@ -144,8 +154,31 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
     metronomeOn,
     metronomeBpm,
     metronomeMeter,
+    droneOn,
     setReferenceOptions,
   ]);
+
+  // Preload all 128 Masterpiece.sf2 instrument presets cleanly when export picker opens
+  useEffect(() => {
+    if (!open || !exportPickerMode || sf2AllPresets.length > 0) return;
+    let cancelled = false;
+    setIsLoadingSf2List(true);
+    void loadMasterpieceSf2()
+      .then((bank) => {
+        if (!cancelled) {
+          setSf2AllPresets(listBank0Presets(bank));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingSf2List(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, exportPickerMode, sf2AllPresets.length]);
 
   // Sync Metronome playback when open
   useEffect(() => {
@@ -322,14 +355,29 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
     }
   };
 
-  const handleDownloadMidi = (inst: InstrumentSoundId = selectedInstrument) => {
+  const resolveFallbackInstrumentId = (program: number): InstrumentSoundId => {
+    if (program <= 7) return 'piano';
+    if (program >= 72 && program <= 79) return 'flute';
+    return 'violin';
+  };
+
+  const activeSf2Preset =
+    sf2AllPresets.find((p) => p.program === selectedSf2Program) ??
+    MASTERPIECE_SF2_FEATURED_PRESETS.find(
+      (p) => p.program === selectedSf2Program
+    ) ??
+    MASTERPIECE_SF2_FEATURED_PRESETS[0];
+
+  const handleDownloadMidi = () => {
     if (vocalNotes.length === 0) return;
     downloadSwarasMidi({
       songTitle: TA.capture.captureTitle,
       notes: vocalNotes,
-      instrument: inst,
+      instrument: resolveFallbackInstrumentId(selectedSf2Program),
       tempoBpm,
       timeSignature,
+      sf2Program: selectedSf2Program,
+      sf2PresetName: activeSf2Preset.name,
     });
   };
 
@@ -340,7 +388,9 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
       await downloadSwarasRingtoneMp3({
         songTitle: TA.capture.captureTitle,
         notes: vocalNotes,
-        instrument: selectedInstrument,
+        instrument: resolveFallbackInstrumentId(selectedSf2Program),
+        sf2Program: selectedSf2Program,
+        sf2PresetName: activeSf2Preset.name,
       });
     } finally {
       setIsExportingMp3(false);
@@ -992,41 +1042,66 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
                 className="rounded-2xl p-3 flex flex-col gap-2.5"
                 style={{ backgroundColor: theme.surfaceElevated }}
               >
-                <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
-                  {TA.ragam.chooseInstrument}
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                    {TA.ragam.chooseInstrument}
+                  </span>
+                  {isLoadingSf2List && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: theme.accent }} />
+                  )}
+                </div>
 
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: 'violin', label: TA.ragam.violinLabel },
-                      { id: 'piano', label: TA.ragam.pianoLabel },
-                      { id: 'flute', label: TA.ragam.fluteLabel },
-                    ] as const
-                  ).map((inst) => {
-                    const active = selectedInstrument === inst.id;
+                {/* Featured Masterpiece.sf2 Instrument Chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {MASTERPIECE_SF2_FEATURED_PRESETS.slice(0, 9).map((preset) => {
+                    const active = selectedSf2Program === preset.program;
                     return (
                       <button
-                        key={inst.id}
+                        key={preset.program}
                         type="button"
-                        onClick={() => setSelectedInstrument(inst.id)}
-                        className="py-2 px-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors truncate"
+                        onClick={() => setSelectedSf2Program(preset.program)}
+                        className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer transition-colors"
                         style={{
                           backgroundColor: active ? theme.accent : theme.surface,
                           color: active ? theme.accentText : theme.textPrimary,
                         }}
                       >
-                        {inst.label}
+                        {preset.tamilHint ? `${preset.tamilHint} · ${preset.name}` : preset.name}
                       </button>
                     );
                   })}
                 </div>
 
+                {/* Full 128-Instrument Masterpiece.sf2 Dropdown */}
+                {sf2AllPresets.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10.5px]" style={{ color: theme.textMuted }}>
+                      {TA.ragam.sf2AllInstruments}
+                    </span>
+                    <select
+                      value={selectedSf2Program}
+                      onChange={(e) => setSelectedSf2Program(Number(e.target.value))}
+                      className="w-full rounded-xl px-2.5 py-2 text-xs font-medium cursor-pointer outline-none"
+                      style={{
+                        backgroundColor: theme.surface,
+                        color: theme.textPrimary,
+                      }}
+                    >
+                      {sf2AllPresets.map((preset) => (
+                        <option key={preset.program} value={preset.program}>
+                          {String(preset.program + 1).padStart(3, '0')} · {preset.name}
+                          {preset.tamilHint ? ` (${preset.tamilHint})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 {exportPickerMode === 'midi' ? (
                   <button
                     type="button"
                     disabled={!hasExportableVocalSwaras}
-                    onClick={() => handleDownloadMidi(selectedInstrument)}
+                    onClick={() => handleDownloadMidi()}
                     className="w-full py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45"
                     style={{
                       backgroundColor: theme.accent,
@@ -1052,7 +1127,9 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
                     ) : (
                       <Download className="w-3.5 h-3.5" />
                     )}
-                    <span>{TA.ragam.downloadMp3}</span>
+                    <span>
+                      {isExportingMp3 ? TA.ragam.exportingRingtone : TA.ragam.downloadMp3}
+                    </span>
                   </button>
                 )}
               </div>

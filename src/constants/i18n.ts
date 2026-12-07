@@ -92,6 +92,7 @@ export const TA = {
     downloadMidi: 'மிடி பதிவிறக்கம்',
     downloadMp3: 'ரிங்டோன் பதிவிறக்கம்',
     clearSwarasBtn: 'சுரங்களை அழி',
+    sf2AllInstruments: 'அனைத்து இசைக்கருவிகள் (Masterpiece SF2)',
     exportingRingtone: 'தயாராகிறது...',
     viewCompletedSheet: 'முடிந்த பாடலின் சுரங்கள்',
     playBtn: 'இசை',

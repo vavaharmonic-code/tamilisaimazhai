@@ -25,6 +25,9 @@ export interface AnalyzerReferenceOptions {
   forcedTonicHz?: number | null;
   forcedBpm?: number | null;
   forcedTimeSignature?: '4/4' | '3/4' | '6/8' | '7/8' | '5/8' | null;
+  droneActive?: boolean;
+  droneSaHz?: number | null;
+  metronomeActive?: boolean;
 }
 
 interface VocalSwaraEvent {
@@ -200,6 +203,8 @@ export class LiveAudioMusicAnalyzer {
   private forcedTonicHz: number | null = null;
   private forcedBpm: number | null = null;
   private forcedTimeSignature: '4/4' | '3/4' | '6/8' | '7/8' | '5/8' | null = null;
+  private droneActive = false;
+  private droneSaHz: number | null = null;
 
   setReferenceOptions(opts: AnalyzerReferenceOptions): void {
     this.forcedTonicPc =
@@ -217,6 +222,11 @@ export class LiveAudioMusicAnalyzer {
         ? opts.forcedBpm
         : null;
     this.forcedTimeSignature = opts.forcedTimeSignature ?? null;
+    this.droneActive = Boolean(opts.droneActive);
+    this.droneSaHz =
+      typeof opts.droneSaHz === 'number' && opts.droneSaHz > 0
+        ? opts.droneSaHz
+        : null;
   }
 
   reset(): void {
@@ -515,12 +525,26 @@ export class LiveAudioMusicAnalyzer {
       return null;
     }
 
-    // Verify vocal harmonic overtones
+    // Verify strict human-vocal-only harmonics (blocks clicks, drone chords, whistles & noise)
     const harmonicScore = this.verifyVocalHarmonics(activeFreq, binHz, yin.freq);
-    if (harmonicScore < (this.plainVocalMode ? 0.32 : 0.4)) {
+    if (harmonicScore < (this.plainVocalMode ? 0.36 : 0.4)) {
       this.vocalCandidateMidi = null;
       this.vocalCandidateStreak = 0;
       return null;
+    }
+
+    // If Sruthi speaker drone is active, ignore machine-locked drone leakage unless strong close-mic voice
+    if (this.plainVocalMode && this.droneActive && this.droneSaHz) {
+      const sa = this.droneSaHz;
+      const matchesDrone =
+        Math.abs(1200 * Math.log2(yin.freq / sa)) <= 15 ||
+        Math.abs(1200 * Math.log2(yin.freq / (sa * 1.4983))) <= 15 ||
+        Math.abs(1200 * Math.log2(yin.freq / (sa * 2))) <= 15;
+      if (matchesDrone && harmonicScore < 0.62) {
+        this.vocalCandidateMidi = null;
+        this.vocalCandidateStreak = 0;
+        return null;
+      }
     }
 
     const midi = 69 + 12 * Math.log2(yin.freq / 440);
@@ -558,11 +582,8 @@ export class LiveAudioMusicAnalyzer {
       this.vocalStreakStartMediaMs = mediaMs;
     }
 
-    const reqStreak = this.plainVocalMode
-      ? yin.aperiodicity <= 0.14 && harmonicScore >= 0.42
-        ? 1
-        : 2
-      : VOCAL_MIN_STREAK_FRAMES;
+    // Require >= 3 consecutive frames (~75ms) in plainVocalMode to reject clicks/taps/ticks
+    const reqStreak = this.plainVocalMode ? 3 : VOCAL_MIN_STREAK_FRAMES;
 
     if (this.vocalCandidateStreak < reqStreak) {
       if (yin.aperiodicity <= 0.16 && harmonicScore >= 0.45) {
@@ -668,8 +689,8 @@ export class LiveAudioMusicAnalyzer {
     freqDb: Float32Array,
     binHz: number
   ): { freq: number; aperiodicity: number } | null {
-    const minHz = this.plainVocalMode ? 75 : 135;
-    const maxHz = this.plainVocalMode ? 950 : 740;
+    const minHz = this.plainVocalMode ? 78 : 135;
+    const maxHz = this.plainVocalMode ? 880 : 740;
     const winLen = Math.min(1024, Math.floor(buf.length / 2));
     const offset = Math.floor((buf.length - winLen * 2) / 2);
     const minLag = Math.max(8, Math.floor(sampleRate / maxHz));
@@ -802,6 +823,7 @@ export class LiveAudioMusicAnalyzer {
     };
 
     const h1 = harmonicEnergyNear(f0);
+    const h15 = harmonicEnergyNear(f0 * 1.5);
     const h2 = harmonicEnergyNear(f0 * 2);
     const h3 = harmonicEnergyNear(f0 * 3);
     const h4 = harmonicEnergyNear(f0 * 4);
@@ -809,10 +831,24 @@ export class LiveAudioMusicAnalyzer {
     // Reject instruments whose fundamental is buried below upper partials
     if (h1.maxDb < peakDb - (this.plainVocalMode ? 22 : 18)) return 0;
 
-    // Require harmonic-comb prominence over background instrumentation
+    // Require harmonic-comb prominence over background noise/fans
     const harmonicSum = h1.energy + h2.energy + h3.energy + h4.energy;
     const combRatio = harmonicSum / totalBandEnergy;
-    if (combRatio < (this.plainVocalMode ? 0.1 : 0.14)) return 0;
+    if (combRatio < (this.plainVocalMode ? 0.18 : 0.14)) return 0;
+
+    if (this.plainVocalMode) {
+      // Reject pure whistles / sine tones lacking vocal overtones
+      const upperEnergy = h2.energy + h3.energy + h4.energy;
+      if (upperEnergy < h1.energy * 0.025) return 0;
+
+      // Reject simultaneous 1.5*f0 fifth-chord / Sruthi drone speaker leakage
+      if (
+        h15.energy > (h1.energy + h2.energy) * 0.22 &&
+        h3.energy < h15.energy * 0.75
+      ) {
+        return 0;
+      }
+    }
 
     let score = Math.min(0.45, combRatio * 0.9);
     if (f0 * 2 <= 2350 && h2.maxDb >= peakDb - 26) score += 0.35;

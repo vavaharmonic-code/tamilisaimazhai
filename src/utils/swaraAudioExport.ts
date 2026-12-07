@@ -4,6 +4,7 @@ import {
   PitchBendPoint,
   VocalSwaraNote,
 } from '../types/music';
+import { renderSf2NotesToBuffer } from './sf2SoundfontSynth';
 import { formatSongTitle } from './tamilMetadata';
 
 const MIDI_PROGRAM_MAP: Record<InstrumentSoundId, number> = {
@@ -53,13 +54,26 @@ export function downloadSwarasMidi(params: {
   instrument: InstrumentSoundId;
   tempoBpm: number;
   timeSignature: string;
+  sf2Program?: number;
+  sf2PresetName?: string;
 }): void {
-  const { songTitle, notes, instrument, tempoBpm, timeSignature } = params;
+  const {
+    songTitle,
+    notes,
+    instrument,
+    tempoBpm,
+    timeSignature,
+    sf2Program,
+    sf2PresetName,
+  } = params;
   if (notes.length === 0) return;
 
   const bpm = Math.max(55, Math.min(185, Math.round(tempoBpm || 96)));
   const ppq = 480;
-  const program = MIDI_PROGRAM_MAP[instrument] ?? 40;
+  const program =
+    typeof sf2Program === 'number'
+      ? Math.max(0, Math.min(127, Math.round(sf2Program)))
+      : MIDI_PROGRAM_MAP[instrument] ?? 40;
 
   // Build track events
   const trackBytes: number[] = [];
@@ -218,7 +232,10 @@ export function downloadSwarasMidi(params: {
 
   const blob = new Blob([out], { type: 'audio/midi' });
   const base = sanitizeFileBase(songTitle);
-  triggerBlobDownload(blob, `${base}-${instrument}-swaras.mid`);
+  const instSlug = sf2PresetName
+    ? sf2PresetName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+    : instrument;
+  triggerBlobDownload(blob, `${base}-${instSlug}-swaras.mid`);
 }
 
 function groupLegatoPhrases(
@@ -486,38 +503,55 @@ export async function downloadSwarasRingtoneMp3(params: {
   songTitle: string;
   notes: VocalSwaraNote[];
   instrument: InstrumentSoundId;
+  sf2Program?: number;
+  sf2PresetName?: string;
 }): Promise<void> {
-  const { songTitle, notes, instrument } = params;
+  const { songTitle, notes, instrument, sf2Program, sf2PresetName } = params;
   if (notes.length === 0) return;
 
   const MAX_RINGTONE_MS = 30_000;
   const trimmedNotes = notes.filter((n) => n.startMs < MAX_RINGTONE_MS);
   if (trimmedNotes.length === 0) return;
 
-  const lastEndMs = Math.min(
-    MAX_RINGTONE_MS,
-    trimmedNotes[trimmedNotes.length - 1].endMs + 450
-  );
-  const sampleRate = 44100;
-  const totalSamples = Math.max(sampleRate, Math.ceil((lastEndMs / 1000) * sampleRate));
+  let floatSamples: Float32Array | null = null;
+  let sampleRate = 44100;
 
-  const offlineCtx = new OfflineAudioContext(1, totalSamples, sampleRate);
-  const masterCompressor = offlineCtx.createDynamicsCompressor();
-  masterCompressor.threshold.value = -10;
-  masterCompressor.ratio.value = 3;
-  masterCompressor.connect(offlineCtx.destination);
-
-  const phrases = groupLegatoPhrases(trimmedNotes, 115);
-  for (const phrase of phrases) {
-    if (instrument === 'piano') {
-      schedulePianoLegatoPhrase(offlineCtx, masterCompressor, phrase);
-    } else {
-      scheduleContinuousLegatoPhrase(offlineCtx, masterCompressor, phrase, instrument);
+  // Prefer authentic Masterpiece.sf2 SoundFont sampled playback when SF2 program is selected
+  if (typeof sf2Program === 'number') {
+    try {
+      const sf2Result = await renderSf2NotesToBuffer(trimmedNotes, sf2Program, 0);
+      floatSamples = sf2Result.samples;
+      sampleRate = sf2Result.sampleRate;
+    } catch {
+      floatSamples = null;
     }
   }
 
-  const rendered = await offlineCtx.startRendering();
-  const floatSamples = rendered.getChannelData(0);
+  if (!floatSamples) {
+    const lastEndMs = Math.min(
+      MAX_RINGTONE_MS,
+      trimmedNotes[trimmedNotes.length - 1].endMs + 450
+    );
+    const totalSamples = Math.max(sampleRate, Math.ceil((lastEndMs / 1000) * sampleRate));
+
+    const offlineCtx = new OfflineAudioContext(1, totalSamples, sampleRate);
+    const masterCompressor = offlineCtx.createDynamicsCompressor();
+    masterCompressor.threshold.value = -10;
+    masterCompressor.ratio.value = 3;
+    masterCompressor.connect(offlineCtx.destination);
+
+    const phrases = groupLegatoPhrases(trimmedNotes, 115);
+    for (const phrase of phrases) {
+      if (instrument === 'piano') {
+        schedulePianoLegatoPhrase(offlineCtx, masterCompressor, phrase);
+      } else {
+        scheduleContinuousLegatoPhrase(offlineCtx, masterCompressor, phrase, instrument);
+      }
+    }
+
+    const rendered = await offlineCtx.startRendering();
+    floatSamples = rendered.getChannelData(0);
+  }
 
   // Peak normalize cleanly to 0.9
   let peak = 0;
@@ -556,5 +590,8 @@ export async function downloadSwarasRingtoneMp3(params: {
 
   const mp3Blob = new Blob(mp3Parts, { type: 'audio/mpeg' });
   const base = sanitizeFileBase(songTitle);
-  triggerBlobDownload(mp3Blob, `${base}-${instrument}-ringtone.mp3`);
+  const instSlug = sf2PresetName
+    ? sf2PresetName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+    : instrument;
+  triggerBlobDownload(mp3Blob, `${base}-${instSlug}-ringtone.mp3`);
 }

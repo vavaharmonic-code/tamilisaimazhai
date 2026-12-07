@@ -40,13 +40,90 @@ interface StudioNoteSegment {
 }
 
 const HOP_SEC = 0.01; // 10ms hop resolution (100 Hz)
-const MIN_VOICED_HZ = 68;
-const MAX_VOICED_HZ = 950;
+const MIN_VOICED_HZ = 78;
+const MAX_VOICED_HZ = 880;
 
 function medianNumber(values: number[]): number {
   if (values.length === 0) return 0;
   const s = [...values].sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)];
+}
+
+function goertzelPower(
+  pcm: Float32Array,
+  startIdx: number,
+  winLen: number,
+  sampleRate: number,
+  targetHz: number,
+  hann: Float32Array
+): number {
+  if (targetHz >= sampleRate * 0.45 || targetHz < 60) return 0;
+  const omega = (2 * Math.PI * targetHz) / sampleRate;
+  const coeff = 2 * Math.cos(omega);
+  let q1 = 0;
+  let q2 = 0;
+  for (let i = 0; i < winLen; i++) {
+    const q0 = coeff * q1 - q2 + pcm[startIdx + i] * hann[i];
+    q2 = q1;
+    q1 = q0;
+  }
+  const real = q1 - q2 * Math.cos(omega);
+  const imag = q2 * Math.sin(omega);
+  return (2 * (real * real + imag * imag)) / winLen;
+}
+
+/**
+ * Rejects pure whistles, metronome clicks, fan hum, broadband noise,
+ * simultaneous 1.5*f0 Sruthi drone / chord leaks, and non-vocal instruments.
+ */
+function isHumanVocalHarmonicFrame(
+  pcm: Float32Array,
+  startIdx: number,
+  winLen: number,
+  sampleRate: number,
+  f0: number,
+  hann: Float32Array,
+  refOpts: AnalyzerReferenceOptions
+): boolean {
+  let totalWinE = 0;
+  for (let i = 0; i < winLen; i++) {
+    const s = pcm[startIdx + i] * hann[i];
+    totalWinE += s * s;
+  }
+  if (totalWinE <= 1e-8) return false;
+
+  const e1 = goertzelPower(pcm, startIdx, winLen, sampleRate, f0, hann);
+  const e15 = goertzelPower(pcm, startIdx, winLen, sampleRate, f0 * 1.5, hann);
+  const e2 = goertzelPower(pcm, startIdx, winLen, sampleRate, f0 * 2, hann);
+  const e3 = goertzelPower(pcm, startIdx, winLen, sampleRate, f0 * 3, hann);
+  const e4 = goertzelPower(pcm, startIdx, winLen, sampleRate, f0 * 4, hann);
+  const e5 = goertzelPower(pcm, startIdx, winLen, sampleRate, f0 * 5, hann);
+
+  const upperE = e2 + e3 + e4 + e5;
+  const harmonicSum = e1 + upperE;
+
+  // Reject broadband noise, room fans, claps, and unvoiced consonants
+  if (harmonicSum / totalWinE < 0.22) return false;
+
+  // Reject pure whistles / sine generators / AC hum lacking vocal overtones
+  if (e1 <= 0 || upperE < e1 * 0.022) return false;
+
+  // Reject simultaneous fifth-chord / Tanpura Sa+Pa drone leaks
+  if (e15 > (e1 + e2) * 0.22 && e3 < e15 * 0.72) return false;
+
+  // If user enabled Sruthi speaker drone, require stronger upper vocal formants near drone pitches
+  if (refOpts.droneActive && refOpts.droneSaHz) {
+    const sa = refOpts.droneSaHz;
+    const matchesDrone =
+      Math.abs(1200 * Math.log2(f0 / sa)) <= 16 ||
+      Math.abs(1200 * Math.log2(f0 / (sa * 1.4983))) <= 16 ||
+      Math.abs(1200 * Math.log2(f0 / (sa * 2))) <= 16;
+    if (matchesDrone && (e3 + e4 + e5) < e1 * 0.06) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -533,6 +610,10 @@ export function transcribeStudioVocal(
   const winLen = Math.min(2048, Math.max(1024, Math.floor(sampleRate * 0.042)));
   const maxLagNeeded = Math.ceil(sampleRate / MIN_VOICED_HZ) + 4;
   const diffBuf = new Float32Array(maxLagNeeded);
+  const hann = new Float32Array(winLen);
+  for (let i = 0; i < winLen; i++) {
+    hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (winLen - 1)));
+  }
 
   const frames: FrameFeature[] = [];
   const allRms: number[] = [];
@@ -546,28 +627,39 @@ export function transcribeStudioVocal(
     const rms = Math.sqrt(sq / hop);
     allRms.push(rms);
 
-    const yin = rms >= 0.0012 ? yinFramePitch(pcm, pos, winLen, sampleRate, diffBuf) : null;
-    const midiRaw = yin ? 69 + 12 * Math.log2(yin.hz / 440) : 0;
+    const yin = rms >= 0.0014 ? yinFramePitch(pcm, pos, winLen, sampleRate, diffBuf) : null;
+    const isHuman =
+      yin !== null &&
+      yin.aperiodicity <= 0.24 &&
+      isHumanVocalHarmonicFrame(pcm, pos, winLen, sampleRate, yin.hz, hann, refOpts);
+
+    const midiRaw = isHuman && yin ? 69 + 12 * Math.log2(yin.hz / 440) : 0;
 
     frames.push({
       tMs: Math.round((pos / sampleRate) * 1000),
       rms,
-      f0Hz: yin ? yin.hz : 0,
+      f0Hz: isHuman && yin ? yin.hz : 0,
       aperiodicity: yin ? yin.aperiodicity : 1.0,
       voiced: false,
       midiRaw,
     });
   }
 
-  if (frames.length < 5) return null;
+  if (frames.length < 7) return null;
 
   // Adaptive noise floor from quietest 15% of recording
   const sortedRms = [...allRms].sort((a, b) => a - b);
   const noiseFloor = Math.max(0.0009, sortedRms[Math.floor(sortedRms.length * 0.15)] || 0.001);
-  const voiceRmsThresh = Math.max(noiseFloor * 2.0, 0.002);
+  const voiceRmsThresh = Math.max(noiseFloor * 2.1, 0.0022);
 
-  for (const f of frames) {
-    f.voiced = f.rms >= voiceRmsThresh && f.f0Hz > 0 && f.aperiodicity <= 0.27;
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    const prevRms = i > 0 ? frames[i - 1].rms : 0.002;
+    const nextRms = i + 1 < frames.length ? frames[i + 1].rms : 0.002;
+    const isTransientSpike =
+      f.rms > 3.6 * Math.max(prevRms, 0.002) && nextRms < 0.45 * f.rms;
+    f.voiced =
+      !isTransientSpike && f.rms >= voiceRmsThresh && f.f0Hz > 0 && f.aperiodicity <= 0.24;
   }
 
   // Bridge brief 10-30ms pitch dropouts inside continuous syllables
@@ -593,12 +685,12 @@ export function transcribeStudioVocal(
     }
   }
 
-  // Kill isolated 10-20ms single-frame noise clicks
+  // Kill isolated <= 50ms clicks, metronome ticks, or brief ambient bursts
   for (let i = 0; i < frames.length; i++) {
     if (!frames[i].voiced) continue;
     let run = 1;
     while (i + run < frames.length && frames[i + run].voiced) run++;
-    if (run <= 2) {
+    if (run <= 5) {
       for (let k = i; k < i + run; k++) {
         frames[k].voiced = false;
       }
@@ -741,6 +833,25 @@ export function transcribeStudioVocal(
   }
   if (curStartIdx >= 0) {
     flushSegment(frames.length - 1);
+  }
+
+  // Filter out crystal-flat electronic oscillators / speaker drone tones (zero human vocal micro-variation)
+  for (let sIdx = segments.length - 1; sIdx >= 0; sIdx--) {
+    const seg = segments[sIdx];
+    const dur = seg.endMs - seg.startMs;
+    if (dur >= 180 && seg.centsTrack.length >= 12) {
+      const meanC =
+        seg.centsTrack.reduce((a, b) => a + b, 0) / seg.centsTrack.length;
+      let varSum = 0;
+      for (const c of seg.centsTrack) {
+        const d = c - meanC;
+        varSum += d * d;
+      }
+      const stdDevCents = Math.sqrt(varSum / seg.centsTrack.length);
+      if (stdDevCents < 1.35) {
+        segments.splice(sIdx, 1);
+      }
+    }
   }
 
   if (segments.length === 0) return null;
