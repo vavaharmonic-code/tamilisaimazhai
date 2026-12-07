@@ -264,7 +264,7 @@ export async function downloadCarnaticSwaraSheetPng(
   ctx.fillStyle = theme.textMuted;
   ctx.font = '500 16px "Noto Sans Tamil", "Outfit", system-ui, sans-serif';
   ctx.fillText(
-    'Guide:  , = +1 Beat   ; = +2 Beats   [சரி] = Speed   ~ = Kampitam   /\\ = Jaru   ^v = Nokku   () = Jandai   * = Annya',
+    'Guide: , = +1 Beat   ; = +2 Beats   – = Rest   [சரி] = Speed   ~ = Kampitam   /\\ = Jaru   ↗↘ = Pitch Bend   ^v = Nokku   () = Jandai   * = Annya',
     PAD,
     y + 24
   );

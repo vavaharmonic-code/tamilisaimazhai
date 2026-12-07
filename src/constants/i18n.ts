@@ -106,7 +106,8 @@ export const TA = {
     stopBtn: 'நிறுத்து',
     resetBtn: 'புதிதாக்கு',
     listeningStatus: 'குரலைக் கேட்கிறது...',
-    stoppedStatus: 'பதிவு நிறுத்தப்பட்டது',
+    analyzingStudioStatus: 'குரல் சுரங்களைத் துல்லியமாக உருவாக்குகிறது...',
+    stoppedStatus: 'துல்லிய சுரங்கள் தயார்',
     readyStatus: 'குரல் சுரங்களைக் கணிக்கத் தயார்',
     waitingForVoice: 'மெல்லிய குரலில் பாடினாலும் சுரங்கள் இங்கே பதிவாகும்...',
     noVoiceNotesYet: 'பாடத் தொடங்க மேலே உள்ள பொத்தானை அழுத்தவும்',
@@ -128,7 +129,7 @@ export const TA = {
     sruthiAuto: 'தானியங்கி',
     sruthiLow: 'கீழ்',
     sruthiMid: 'நடு',
-    gamakaLegend: '~ கம்பிதம் • /\\ ஜாரு • ^v நொக்கு • () ஜண்டை • [] வேகக் காலம் • * அந்நியம்',
+    gamakaLegend: '~ கம்பிதம் • /\\ ஜாரு • ↗↘ சுருதி வளைவு • ^v நொக்கு • () ஜண்டை • [] வேகம் • – ஓய்வு • * அந்நியம்',
   },
   playlistModal: {
     newPlaylist: 'புதிய பட்டியல்',

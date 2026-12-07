@@ -78,6 +78,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
 }) => {
   const {
     isCapturing,
+    isTranscribing,
     micLevel,
     error,
     captureAnalysis,
@@ -403,19 +404,29 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold truncate">{TA.capture.subtitle}</div>
                 <div
-                  className="text-[11px] mt-0.5 truncate"
-                  style={{ color: isCapturing ? theme.accent : theme.textMuted }}
+                  className="text-[11px] mt-0.5 truncate inline-flex items-center gap-1.5"
+                  style={{
+                    color:
+                      isCapturing || isTranscribing
+                        ? theme.accent
+                        : theme.textMuted,
+                  }}
                 >
-                  {isCapturing
-                    ? TA.capture.listeningStatus
-                    : vocalNotes.length > 0
-                    ? TA.capture.stoppedStatus
-                    : TA.capture.readyStatus}
+                  {isTranscribing && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
+                  <span>
+                    {isTranscribing
+                      ? TA.capture.analyzingStudioStatus
+                      : isCapturing
+                      ? TA.capture.listeningStatus
+                      : vocalNotes.length > 0
+                      ? TA.capture.stoppedStatus
+                      : TA.capture.readyStatus}
+                  </span>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                {vocalNotes.length > 0 && !isCapturing && (
+                {vocalNotes.length > 0 && !isCapturing && !isTranscribing && (
                   <button
                     type="button"
                     onClick={resetCapture}
@@ -433,8 +444,9 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
 
                 <button
                   type="button"
+                  disabled={isTranscribing}
                   onClick={() => void handleToggleMic()}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90"
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-50"
                   style={{
                     backgroundColor: isCapturing ? '#dc2626' : theme.accent,
                     color: isCapturing ? '#ffffff' : theme.accentText,

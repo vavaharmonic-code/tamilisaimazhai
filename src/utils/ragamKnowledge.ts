@@ -475,5 +475,12 @@ export function formatCarnaticTokenText(
     default:
       break;
   }
+
+  if (tok.pitchBend === 'up' && tok.gamaka !== 'jaru-up') {
+    out += '↗';
+  } else if (tok.pitchBend === 'down' && tok.gamaka !== 'jaru-down') {
+    out += '↘';
+  }
+
   return out;
 }

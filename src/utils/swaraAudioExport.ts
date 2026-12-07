@@ -1,5 +1,9 @@
 import { Mp3Encoder } from '@breezystack/lamejs';
-import { InstrumentSoundId, VocalSwaraNote } from '../types/music';
+import {
+  InstrumentSoundId,
+  PitchBendPoint,
+  VocalSwaraNote,
+} from '../types/music';
 import { formatSongTitle } from './tamilMetadata';
 
 const MIDI_PROGRAM_MAP: Record<InstrumentSoundId, number> = {
@@ -93,7 +97,13 @@ export function downloadSwarasMidi(params: {
   // Program Change on channel 0 (C0 program)
   trackBytes.push(0x00, 0xc0, program & 0x7f);
 
-  // Convert note timestamps to MIDI ticks
+  // Set Pitch Bend Sensitivity RPN = +-2 semitones (CC 101=0, 100=0, 6=2, 38=0)
+  trackBytes.push(0x00, 0xb0, 101, 0);
+  trackBytes.push(0x00, 0xb0, 100, 0);
+  trackBytes.push(0x00, 0xb0, 6, 2);
+  trackBytes.push(0x00, 0xb0, 38, 0);
+
+  // Convert note timestamps & pitch-bend contours to MIDI ticks
   interface MidiRawEvent {
     tick: number;
     status: number;
@@ -104,18 +114,45 @@ export function downloadSwarasMidi(params: {
   const msToTicks = (ms: number) => Math.round((ms / 1000) * (bpm / 60) * ppq);
   const events: MidiRawEvent[] = [];
 
+  const statusOrder = (st: number) =>
+    st === 0x80 ? 0 : st === 0xb0 ? 1 : st === 0xe0 ? 2 : 3;
+
   for (const n of notes) {
     const startTick = Math.max(0, msToTicks(n.startMs));
-    const minDurTicks = 75;
+    const minDurTicks = 55;
     const endTick = Math.max(startTick + minDurTicks, msToTicks(n.endMs));
     const midiNote = Math.max(36, Math.min(96, Math.round(n.midi)));
 
+    // Center bend at note start
+    events.push({ tick: startTick, status: 0xe0, data1: 0, data2: 64 });
     events.push({ tick: startTick, status: 0x90, data1: midiNote, data2: 96 });
+
+    if (n.pitchBends && n.pitchBends.length > 0) {
+      for (const pt of n.pitchBends) {
+        const ptTick = Math.min(
+          endTick - 1,
+          startTick + Math.max(0, msToTicks(pt.offsetMs))
+        );
+        const val14 = Math.max(
+          0,
+          Math.min(16383, 8192 + Math.round((pt.cents / 200) * 8191))
+        );
+        events.push({
+          tick: ptTick,
+          status: 0xe0,
+          data1: val14 & 0x7f,
+          data2: (val14 >> 7) & 0x7f,
+        });
+      }
+    }
+
     events.push({ tick: endTick, status: 0x80, data1: midiNote, data2: 0 });
   }
 
-  // Sort by tick (note-off before note-on on same tick)
-  events.sort((a, b) => a.tick - b.tick || a.status - b.status);
+  // Sort by tick (NoteOff -> CC -> PitchBend -> NoteOn on identical ticks)
+  events.sort(
+    (a, b) => a.tick - b.tick || statusOrder(a.status) - statusOrder(b.status)
+  );
 
   let prevTick = 0;
   for (const ev of events) {
@@ -151,14 +188,37 @@ export function downloadSwarasMidi(params: {
   triggerBlobDownload(blob, `${base}-${instrument}-swaras.mid`);
 }
 
+function applyFrequencyContour(
+  param: AudioParam,
+  baseMidi: number,
+  multiplier: number,
+  startSec: number,
+  durSec: number,
+  pitchBends?: PitchBendPoint[]
+): void {
+  if (!pitchBends || pitchBends.length === 0) {
+    param.setValueAtTime(midiToHz(baseMidi) * multiplier, startSec);
+    return;
+  }
+  const initialCents = pitchBends[0].cents || 0;
+  param.setValueAtTime(midiToHz(baseMidi + initialCents / 100) * multiplier, startSec);
+  for (const pt of pitchBends) {
+    const t = Math.min(startSec + durSec, startSec + Math.max(0, pt.offsetMs / 1000));
+    const targetHz = midiToHz(baseMidi + pt.cents / 100) * multiplier;
+    param.linearRampToValueAtTime(targetHz, t);
+  }
+}
+
 function scheduleInstrumentNote(
   ctx: OfflineAudioContext,
   destination: AudioNode,
-  freq: number,
+  baseMidi: number,
   startSec: number,
   durSec: number,
-  instrument: InstrumentSoundId
+  instrument: InstrumentSoundId,
+  pitchBends?: PitchBendPoint[]
 ): void {
+  const freq = midiToHz(baseMidi);
   const noteGain = ctx.createGain();
   noteGain.connect(destination);
 
@@ -171,8 +231,8 @@ function scheduleInstrumentNote(
 
     osc1.type = 'sawtooth';
     osc2.type = 'sawtooth';
-    osc1.frequency.setValueAtTime(freq, startSec);
-    osc2.frequency.setValueAtTime(freq * 1.0025, startSec);
+    applyFrequencyContour(osc1.frequency, baseMidi, 1, startSec, durSec, pitchBends);
+    applyFrequencyContour(osc2.frequency, baseMidi, 1.0025, startSec, durSec, pitchBends);
 
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(Math.min(3200, freq * 4.2), startSec);
@@ -219,9 +279,9 @@ function scheduleInstrumentNote(
     osc1.type = 'triangle';
     osc2.type = 'sine';
     osc3.type = 'sine';
-    osc1.frequency.setValueAtTime(freq, startSec);
-    osc2.frequency.setValueAtTime(freq * 2, startSec);
-    osc3.frequency.setValueAtTime(freq * 3, startSec);
+    applyFrequencyContour(osc1.frequency, baseMidi, 1, startSec, durSec, pitchBends);
+    applyFrequencyContour(osc2.frequency, baseMidi, 2, startSec, durSec, pitchBends);
+    applyFrequencyContour(osc3.frequency, baseMidi, 3, startSec, durSec, pitchBends);
 
     const g1 = ctx.createGain();
     const g2 = ctx.createGain();
@@ -257,8 +317,8 @@ function scheduleInstrumentNote(
 
     osc1.type = 'sine';
     osc2.type = 'sine';
-    osc1.frequency.setValueAtTime(freq, startSec);
-    osc2.frequency.setValueAtTime(freq * 2, startSec);
+    applyFrequencyContour(osc1.frequency, baseMidi, 1, startSec, durSec, pitchBends);
+    applyFrequencyContour(osc2.frequency, baseMidi, 2, startSec, durSec, pitchBends);
 
     vibLfo.type = 'sine';
     vibLfo.frequency.setValueAtTime(4.8, startSec);
@@ -322,8 +382,16 @@ export async function downloadSwarasRingtoneMp3(params: {
   for (const n of trimmedNotes) {
     const startSec = Math.max(0.02, n.startMs / 1000);
     const durSec = Math.max(0.06, Math.min(2.5, (n.endMs - n.startMs) / 1000));
-    const freq = midiToHz(Math.max(36, Math.min(88, n.midi)));
-    scheduleInstrumentNote(offlineCtx, masterCompressor, freq, startSec, durSec, instrument);
+    const safeMidi = Math.max(36, Math.min(88, n.midi));
+    scheduleInstrumentNote(
+      offlineCtx,
+      masterCompressor,
+      safeMidi,
+      startSec,
+      durSec,
+      instrument,
+      n.pitchBends
+    );
   }
 
   const rendered = await offlineCtx.startRendering();

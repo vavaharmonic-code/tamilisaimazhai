@@ -123,11 +123,17 @@ export interface CarnaticNotationToken {
   swaraTamil: string; // e.g. 'ச', 'ரி2', 'க3', ',', ';', '[', ']'
   octave: -2 | -1 | 0 | 1 | 2; // -2 Anu-mandra, -1 Mandra, 0 Madhya, 1 Tara, 2 Ati-tara
   gamaka?: GamakaType;
+  pitchBend?: 'up' | 'down';
   isAnnya?: boolean;
 }
 
 export interface CarnaticNotationBar {
   tokens: CarnaticNotationToken[];
+}
+
+export interface PitchBendPoint {
+  offsetMs: number;
+  cents: number; // +/- cents relative to base `midi` (-400..+400)
 }
 
 export interface VocalSwaraNote {
@@ -136,6 +142,7 @@ export interface VocalSwaraNote {
   startMs: number;
   endMs: number;
   gamaka?: GamakaType;
+  pitchBends?: PitchBendPoint[];
 }
 
 export type InstrumentSoundId = 'violin' | 'piano' | 'flute';
