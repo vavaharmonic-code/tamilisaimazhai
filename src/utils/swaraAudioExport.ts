@@ -117,15 +117,37 @@ export function downloadSwarasMidi(params: {
   const statusOrder = (st: number) =>
     st === 0x80 ? 0 : st === 0xb0 ? 1 : st === 0xe0 ? 2 : 3;
 
-  for (const n of notes) {
+  let legatoActive = false;
+
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    const next = i + 1 < notes.length ? notes[i + 1] : null;
+    const prev = i > 0 ? notes[i - 1] : null;
+
+    const gapBeforeMs = prev ? Math.max(0, n.startMs - prev.endMs) : 9999;
+    const gapAfterMs = next ? Math.max(0, next.startMs - n.endMs) : 9999;
+    const slurredIntoThis = gapBeforeMs <= 115;
+    const slurredToNext = Boolean(next && gapAfterMs <= 115);
+
     const startTick = Math.max(0, msToTicks(n.startMs));
     const minDurTicks = 55;
-    const endTick = Math.max(startTick + minDurTicks, msToTicks(n.endMs));
+    let endTick = Math.max(startTick + minDurTicks, msToTicks(n.endMs));
     const midiNote = Math.max(36, Math.min(96, Math.round(n.midi)));
 
-    // Center bend at note start
-    events.push({ tick: startTick, status: 0xe0, data1: 0, data2: 64 });
-    events.push({ tick: startTick, status: 0x90, data1: midiNote, data2: 96 });
+    // Enable MIDI Legato Footswitch (CC 68 = 127) inside connected phrases
+    if (slurredToNext && !legatoActive) {
+      events.push({ tick: startTick, status: 0xb0, data1: 68, data2: 127 });
+      legatoActive = true;
+    }
+
+    // Center bend only at fresh phrase start; stay smooth inside slurred phrases
+    if (!slurredIntoThis) {
+      events.push({ tick: startTick, status: 0xe0, data1: 0, data2: 64 });
+    }
+
+    // Softer velocity on connected inner syllables to avoid "dadadada" staccato hammer
+    const velocity = slurredIntoThis ? 76 : 96;
+    events.push({ tick: startTick, status: 0x90, data1: midiNote, data2: velocity });
 
     if (n.pitchBends && n.pitchBends.length > 0) {
       for (const pt of n.pitchBends) {
@@ -146,7 +168,18 @@ export function downloadSwarasMidi(params: {
       }
     }
 
+    // Slight legato overlap (+18 ticks) into next note when pitch moves smoothly in a slur
+    if (next && slurredToNext && Math.round(next.midi) !== midiNote) {
+      const nextStartTick = Math.max(startTick + minDurTicks, msToTicks(next.startMs));
+      endTick = Math.max(endTick, nextStartTick + 18);
+    }
+
     events.push({ tick: endTick, status: 0x80, data1: midiNote, data2: 0 });
+
+    if (!slurredToNext && legatoActive) {
+      events.push({ tick: endTick, status: 0xb0, data1: 68, data2: 0 });
+      legatoActive = false;
+    }
   }
 
   // Sort by tick (NoteOff -> CC -> PitchBend -> NoteOn on identical ticks)
@@ -188,6 +221,242 @@ export function downloadSwarasMidi(params: {
   triggerBlobDownload(blob, `${base}-${instrument}-swaras.mid`);
 }
 
+function groupLegatoPhrases(
+  notes: VocalSwaraNote[],
+  maxSlurGapMs = 115
+): VocalSwaraNote[][] {
+  if (notes.length === 0) return [];
+  const phrases: VocalSwaraNote[][] = [[notes[0]]];
+  for (let i = 1; i < notes.length; i++) {
+    const prev = notes[i - 1];
+    const cur = notes[i];
+    const gapMs = Math.max(0, cur.startMs - prev.endMs);
+    if (gapMs <= maxSlurGapMs) {
+      phrases[phrases.length - 1].push(cur);
+    } else {
+      phrases.push([cur]);
+    }
+  }
+  return phrases;
+}
+
+function schedulePhrasePitchContour(
+  param: AudioParam,
+  phrase: VocalSwaraNote[],
+  multiplier: number
+): void {
+  const first = phrase[0];
+  const firstStartSec = Math.max(0.02, first.startMs / 1000);
+  const firstMidi = Math.max(36, Math.min(88, first.midi));
+  const initCents = first.pitchBends?.[0]?.cents ?? 0;
+
+  let lastT = firstStartSec;
+  param.setValueAtTime(midiToHz(firstMidi + initCents / 100) * multiplier, lastT);
+
+  for (let i = 0; i < phrase.length; i++) {
+    const n = phrase[i];
+    const safeMidi = Math.max(36, Math.min(88, n.midi));
+    const nStartSec = Math.max(lastT + (i === 0 ? 0 : 0.012), n.startMs / 1000);
+    const nEndSec = Math.max(nStartSec + 0.04, n.endMs / 1000);
+
+    if (i > 0) {
+      // Smooth legato portamento ramp across slurred note boundary (no hard step jump)
+      const entryCents = n.pitchBends?.[0]?.cents ?? 0;
+      const entryHz = midiToHz(safeMidi + entryCents / 100) * multiplier;
+      const glideEndSec = Math.min(nEndSec, Math.max(lastT + 0.018, nStartSec + 0.016));
+      param.linearRampToValueAtTime(entryHz, glideEndSec);
+      lastT = glideEndSec;
+    }
+
+    if (n.pitchBends && n.pitchBends.length > 0) {
+      for (const pt of n.pitchBends) {
+        const ptSec = Math.min(nEndSec, nStartSec + Math.max(0, pt.offsetMs / 1000));
+        if (ptSec > lastT + 0.003) {
+          const targetHz = midiToHz(safeMidi + pt.cents / 100) * multiplier;
+          param.linearRampToValueAtTime(targetHz, ptSec);
+          lastT = ptSec;
+        }
+      }
+    } else if (nEndSec > lastT + 0.005) {
+      param.linearRampToValueAtTime(midiToHz(safeMidi) * multiplier, nEndSec);
+      lastT = nEndSec;
+    }
+  }
+}
+
+function scheduleContinuousLegatoPhrase(
+  ctx: OfflineAudioContext,
+  destination: AudioNode,
+  phrase: VocalSwaraNote[],
+  instrument: 'violin' | 'flute'
+): void {
+  const firstStartSec = Math.max(0.02, phrase[0].startMs / 1000);
+  const lastNote = phrase[phrase.length - 1];
+  const lastEndSec = Math.max(firstStartSec + 0.08, lastNote.endMs / 1000);
+  const phraseDurSec = lastEndSec - firstStartSec;
+  const firstFreq = midiToHz(Math.max(36, Math.min(88, phrase[0].midi)));
+
+  const phraseGain = ctx.createGain();
+  phraseGain.connect(destination);
+
+  // Single breath/bow envelope per slurred phrase — zero "dadadada" staccato cuts
+  const attack = Math.min(0.06, phraseDurSec * 0.25);
+  const release = Math.min(0.095, phraseDurSec * 0.3);
+  phraseGain.gain.setValueAtTime(0.0001, firstStartSec);
+  phraseGain.gain.linearRampToValueAtTime(instrument === 'violin' ? 0.44 : 0.48, firstStartSec + attack);
+
+  // Gentle breath emphasis at long phrase midpoint transitions without interrupting sustain
+  for (let i = 1; i < phrase.length; i++) {
+    const t = Math.max(firstStartSec + attack + 0.01, phrase[i].startMs / 1000);
+    if (t < lastEndSec - release - 0.02) {
+      phraseGain.gain.setTargetAtTime(instrument === 'violin' ? 0.42 : 0.45, t, 0.04);
+    }
+  }
+
+  phraseGain.gain.setValueAtTime(
+    instrument === 'violin' ? 0.40 : 0.44,
+    Math.max(firstStartSec + attack, lastEndSec - release)
+  );
+  phraseGain.gain.exponentialRampToValueAtTime(0.0001, lastEndSec + 0.045);
+
+  if (instrument === 'violin') {
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const vibLfo = ctx.createOscillator();
+    const vibGain = ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc2.type = 'sawtooth';
+    schedulePhrasePitchContour(osc1.frequency, phrase, 1);
+    schedulePhrasePitchContour(osc2.frequency, phrase, 1.0022);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(2800, firstFreq * 3.8), firstStartSec);
+    filter.Q.setValueAtTime(1.2, firstStartSec);
+
+    vibLfo.type = 'sine';
+    vibLfo.frequency.setValueAtTime(5.2, firstStartSec);
+    vibGain.gain.setValueAtTime(0, firstStartSec);
+    vibGain.gain.linearRampToValueAtTime(firstFreq * 0.0045, firstStartSec + Math.min(0.18, phraseDurSec * 0.4));
+
+    vibLfo.connect(vibGain);
+    vibGain.connect(osc1.frequency);
+    vibGain.connect(osc2.frequency);
+
+    const mix1 = ctx.createGain();
+    const mix2 = ctx.createGain();
+    mix1.gain.value = 0.56;
+    mix2.gain.value = 0.44;
+
+    osc1.connect(mix1);
+    osc2.connect(mix2);
+    mix1.connect(filter);
+    mix2.connect(filter);
+    filter.connect(phraseGain);
+
+    osc1.start(firstStartSec);
+    osc2.start(firstStartSec);
+    vibLfo.start(firstStartSec);
+    osc1.stop(lastEndSec + 0.055);
+    osc2.stop(lastEndSec + 0.055);
+    vibLfo.stop(lastEndSec + 0.055);
+  } else {
+    // Flute legato breath
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const vibLfo = ctx.createOscillator();
+    const vibGain = ctx.createGain();
+
+    osc1.type = 'sine';
+    osc2.type = 'sine';
+    schedulePhrasePitchContour(osc1.frequency, phrase, 1);
+    schedulePhrasePitchContour(osc2.frequency, phrase, 2);
+
+    vibLfo.type = 'sine';
+    vibLfo.frequency.setValueAtTime(4.6, firstStartSec);
+    vibGain.gain.setValueAtTime(0, firstStartSec);
+    vibGain.gain.linearRampToValueAtTime(firstFreq * 0.0035, firstStartSec + Math.min(0.16, phraseDurSec * 0.35));
+
+    vibLfo.connect(vibGain);
+    vibGain.connect(osc1.frequency);
+
+    const g1 = ctx.createGain();
+    const g2 = ctx.createGain();
+    g1.gain.value = 0.84;
+    g2.gain.value = 0.16;
+
+    osc1.connect(g1);
+    osc2.connect(g2);
+    g1.connect(phraseGain);
+    g2.connect(phraseGain);
+
+    osc1.start(firstStartSec);
+    osc2.start(firstStartSec);
+    vibLfo.start(firstStartSec);
+    osc1.stop(lastEndSec + 0.055);
+    osc2.stop(lastEndSec + 0.055);
+    vibLfo.stop(lastEndSec + 0.055);
+  }
+}
+
+function schedulePianoLegatoPhrase(
+  ctx: OfflineAudioContext,
+  destination: AudioNode,
+  phrase: VocalSwaraNote[]
+): void {
+  for (let i = 0; i < phrase.length; i++) {
+    const n = phrase[i];
+    const startSec = Math.max(0.02, n.startMs / 1000);
+    const durSec = Math.max(0.08, Math.min(2.5, (n.endMs - n.startMs) / 1000));
+    const safeMidi = Math.max(36, Math.min(88, n.midi));
+    const hasNextSlur = i < phrase.length - 1;
+    // Sustain slurred notes smoothly into next note (pedaled cantabile legato)
+    const totalDur = hasNextSlur ? Math.max(durSec + 0.08, 0.34) : Math.max(durSec, 0.36);
+
+    const noteGain = ctx.createGain();
+    noteGain.connect(destination);
+
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const osc3 = ctx.createOscillator();
+    osc1.type = 'triangle';
+    osc2.type = 'sine';
+    osc3.type = 'sine';
+
+    applyFrequencyContour(osc1.frequency, safeMidi, 1, startSec, durSec, n.pitchBends);
+    applyFrequencyContour(osc2.frequency, safeMidi, 2, startSec, durSec, n.pitchBends);
+    applyFrequencyContour(osc3.frequency, safeMidi, 3, startSec, durSec, n.pitchBends);
+
+    const g1 = ctx.createGain();
+    const g2 = ctx.createGain();
+    const g3 = ctx.createGain();
+    g1.gain.value = 0.68;
+    g2.gain.value = 0.22;
+    g3.gain.value = 0.1;
+
+    osc1.connect(g1);
+    osc2.connect(g2);
+    osc3.connect(g3);
+    g1.connect(noteGain);
+    g2.connect(noteGain);
+    g3.connect(noteGain);
+
+    // Softer inner slurred attack avoids harsh repetitive hammering
+    const peakGain = i === 0 ? 0.58 : 0.42;
+    noteGain.gain.setValueAtTime(0.0001, startSec);
+    noteGain.gain.linearRampToValueAtTime(peakGain, startSec + 0.012);
+    noteGain.gain.exponentialRampToValueAtTime(0.0008, startSec + totalDur + 0.24);
+
+    osc1.start(startSec);
+    osc2.start(startSec);
+    osc3.start(startSec);
+    osc1.stop(startSec + totalDur + 0.26);
+    osc2.stop(startSec + totalDur + 0.26);
+    osc3.stop(startSec + totalDur + 0.26);
+  }
+}
+
 function applyFrequencyContour(
   param: AudioParam,
   baseMidi: number,
@@ -201,156 +470,15 @@ function applyFrequencyContour(
     return;
   }
   const initialCents = pitchBends[0].cents || 0;
-  param.setValueAtTime(midiToHz(baseMidi + initialCents / 100) * multiplier, startSec);
+  let lastT = startSec;
+  param.setValueAtTime(midiToHz(baseMidi + initialCents / 100) * multiplier, lastT);
   for (const pt of pitchBends) {
     const t = Math.min(startSec + durSec, startSec + Math.max(0, pt.offsetMs / 1000));
-    const targetHz = midiToHz(baseMidi + pt.cents / 100) * multiplier;
-    param.linearRampToValueAtTime(targetHz, t);
-  }
-}
-
-function scheduleInstrumentNote(
-  ctx: OfflineAudioContext,
-  destination: AudioNode,
-  baseMidi: number,
-  startSec: number,
-  durSec: number,
-  instrument: InstrumentSoundId,
-  pitchBends?: PitchBendPoint[]
-): void {
-  const freq = midiToHz(baseMidi);
-  const noteGain = ctx.createGain();
-  noteGain.connect(destination);
-
-  if (instrument === 'violin') {
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const vibLfo = ctx.createOscillator();
-    const vibGain = ctx.createGain();
-
-    osc1.type = 'sawtooth';
-    osc2.type = 'sawtooth';
-    applyFrequencyContour(osc1.frequency, baseMidi, 1, startSec, durSec, pitchBends);
-    applyFrequencyContour(osc2.frequency, baseMidi, 1.0025, startSec, durSec, pitchBends);
-
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(Math.min(3200, freq * 4.2), startSec);
-    filter.Q.setValueAtTime(1.4, startSec);
-
-    vibLfo.type = 'sine';
-    vibLfo.frequency.setValueAtTime(5.4, startSec);
-    vibGain.gain.setValueAtTime(0, startSec);
-    vibGain.gain.linearRampToValueAtTime(freq * 0.008, startSec + Math.min(0.14, durSec * 0.4));
-
-    vibLfo.connect(vibGain);
-    vibGain.connect(osc1.frequency);
-    vibGain.connect(osc2.frequency);
-
-    const mix1 = ctx.createGain();
-    const mix2 = ctx.createGain();
-    mix1.gain.value = 0.55;
-    mix2.gain.value = 0.45;
-
-    osc1.connect(mix1);
-    osc2.connect(mix2);
-    mix1.connect(filter);
-    mix2.connect(filter);
-    filter.connect(noteGain);
-
-    const attack = Math.min(0.065, durSec * 0.3);
-    const release = Math.min(0.09, durSec * 0.35);
-    noteGain.gain.setValueAtTime(0.0001, startSec);
-    noteGain.gain.linearRampToValueAtTime(0.42, startSec + attack);
-    noteGain.gain.setValueAtTime(0.38, Math.max(startSec + attack, startSec + durSec - release));
-    noteGain.gain.exponentialRampToValueAtTime(0.0001, startSec + durSec + 0.04);
-
-    osc1.start(startSec);
-    osc2.start(startSec);
-    vibLfo.start(startSec);
-    osc1.stop(startSec + durSec + 0.05);
-    osc2.stop(startSec + durSec + 0.05);
-    vibLfo.stop(startSec + durSec + 0.05);
-  } else if (instrument === 'piano') {
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    const osc3 = ctx.createOscillator();
-
-    osc1.type = 'triangle';
-    osc2.type = 'sine';
-    osc3.type = 'sine';
-    applyFrequencyContour(osc1.frequency, baseMidi, 1, startSec, durSec, pitchBends);
-    applyFrequencyContour(osc2.frequency, baseMidi, 2, startSec, durSec, pitchBends);
-    applyFrequencyContour(osc3.frequency, baseMidi, 3, startSec, durSec, pitchBends);
-
-    const g1 = ctx.createGain();
-    const g2 = ctx.createGain();
-    const g3 = ctx.createGain();
-    g1.gain.value = 0.65;
-    g2.gain.value = 0.25;
-    g3.gain.value = 0.1;
-
-    osc1.connect(g1);
-    osc2.connect(g2);
-    osc3.connect(g3);
-    g1.connect(noteGain);
-    g2.connect(noteGain);
-    g3.connect(noteGain);
-
-    const totalDur = Math.max(durSec, 0.32);
-    noteGain.gain.setValueAtTime(0.0001, startSec);
-    noteGain.gain.linearRampToValueAtTime(0.62, startSec + 0.008);
-    noteGain.gain.exponentialRampToValueAtTime(0.0008, startSec + totalDur + 0.22);
-
-    osc1.start(startSec);
-    osc2.start(startSec);
-    osc3.start(startSec);
-    osc1.stop(startSec + totalDur + 0.24);
-    osc2.stop(startSec + totalDur + 0.24);
-    osc3.stop(startSec + totalDur + 0.24);
-  } else {
-    // Flute
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    const vibLfo = ctx.createOscillator();
-    const vibGain = ctx.createGain();
-
-    osc1.type = 'sine';
-    osc2.type = 'sine';
-    applyFrequencyContour(osc1.frequency, baseMidi, 1, startSec, durSec, pitchBends);
-    applyFrequencyContour(osc2.frequency, baseMidi, 2, startSec, durSec, pitchBends);
-
-    vibLfo.type = 'sine';
-    vibLfo.frequency.setValueAtTime(4.8, startSec);
-    vibGain.gain.setValueAtTime(0, startSec);
-    vibGain.gain.linearRampToValueAtTime(freq * 0.005, startSec + Math.min(0.12, durSec * 0.35));
-
-    vibLfo.connect(vibGain);
-    vibGain.connect(osc1.frequency);
-
-    const g1 = ctx.createGain();
-    const g2 = ctx.createGain();
-    g1.gain.value = 0.82;
-    g2.gain.value = 0.18;
-
-    osc1.connect(g1);
-    osc2.connect(g2);
-    g1.connect(noteGain);
-    g2.connect(noteGain);
-
-    const attack = Math.min(0.05, durSec * 0.28);
-    const release = Math.min(0.08, durSec * 0.32);
-    noteGain.gain.setValueAtTime(0.0001, startSec);
-    noteGain.gain.linearRampToValueAtTime(0.5, startSec + attack);
-    noteGain.gain.setValueAtTime(0.45, Math.max(startSec + attack, startSec + durSec - release));
-    noteGain.gain.exponentialRampToValueAtTime(0.0001, startSec + durSec + 0.04);
-
-    osc1.start(startSec);
-    osc2.start(startSec);
-    vibLfo.start(startSec);
-    osc1.stop(startSec + durSec + 0.05);
-    osc2.stop(startSec + durSec + 0.05);
-    vibLfo.stop(startSec + durSec + 0.05);
+    if (t > lastT + 0.002) {
+      const targetHz = midiToHz(baseMidi + pt.cents / 100) * multiplier;
+      param.linearRampToValueAtTime(targetHz, t);
+      lastT = t;
+    }
   }
 }
 
@@ -379,19 +507,13 @@ export async function downloadSwarasRingtoneMp3(params: {
   masterCompressor.ratio.value = 3;
   masterCompressor.connect(offlineCtx.destination);
 
-  for (const n of trimmedNotes) {
-    const startSec = Math.max(0.02, n.startMs / 1000);
-    const durSec = Math.max(0.06, Math.min(2.5, (n.endMs - n.startMs) / 1000));
-    const safeMidi = Math.max(36, Math.min(88, n.midi));
-    scheduleInstrumentNote(
-      offlineCtx,
-      masterCompressor,
-      safeMidi,
-      startSec,
-      durSec,
-      instrument,
-      n.pitchBends
-    );
+  const phrases = groupLegatoPhrases(trimmedNotes, 115);
+  for (const phrase of phrases) {
+    if (instrument === 'piano') {
+      schedulePianoLegatoPhrase(offlineCtx, masterCompressor, phrase);
+    } else {
+      scheduleContinuousLegatoPhrase(offlineCtx, masterCompressor, phrase, instrument);
+    }
   }
 
   const rendered = await offlineCtx.startRendering();

@@ -659,17 +659,20 @@ export function transcribeStudioVocal(
     const settledMidi = Math.round(medianNumber(curMidis));
     const pc = ((settledMidi % 12) + 12) % 12;
 
-    if (dur < 40 && segments.length > 0) {
+    if (dur < 50 && segments.length > 0) {
       curStartIdx = -1;
       curMidis = [];
       curRms = [];
       return;
     }
 
-    // Merge identical-pitch consecutive fragments within <= 65ms dip as Jandai (( ))
+    // Merge identical-pitch fragments within <= 85ms smoothly instead of chopping into staccato stutter
     const prev = segments[segments.length - 1];
-    if (prev && prev.midi === settledMidi && startMs - prev.endMs <= 65) {
-      prev.hadInternalDip = true;
+    if (prev && prev.midi === settledMidi && startMs - prev.endMs <= 85) {
+      const gapMs = startMs - prev.endMs;
+      if (gapMs >= 55 && gapMs <= 85) {
+        prev.hadInternalDip = true;
+      }
       prev.endMs = endMs;
       prev.centsTrack.push(...curMidis.map((m) => m * 100));
       prev.rmsTrack.push(...curRms);
@@ -705,27 +708,28 @@ export function transcribeStudioVocal(
       continue;
     }
 
-    // Lookahead 30ms median to decide whether pitch genuinely jumped to a new Swara
-    const settledCenter = medianNumber(curMidis.slice(-Math.min(8, curMidis.length)));
+    // Lookahead 50ms median to ignore brief vocal shimmer / vibrato inflection
+    const settledCenter = medianNumber(curMidis.slice(-Math.min(10, curMidis.length)));
     const lookVals: number[] = [];
-    for (let k = 0; k < 3 && i + k < frames.length && frames[i + k].voiced; k++) {
+    for (let k = 0; k < 5 && i + k < frames.length && frames[i + k].voiced; k++) {
       lookVals.push(frames[i + k].midiRaw);
     }
     const lookMedian = lookVals.length > 0 ? medianNumber(lookVals) : f.midiRaw;
 
-    // Vibrato/Kampita guard: if pitch excursion <= 1.25 semitones, check if voice oscillates back within 220ms
+    // Wide Vibrato/Kampita guard: if excursion <= 2.3 semitones returns within 280ms, hold as 1 continuous note
     const stepDiff = Math.abs(lookMedian - settledCenter);
     let returnsToCenter = false;
-    if (stepDiff >= 0.78 && stepDiff <= 1.35) {
-      for (let k = 3; k <= 22 && i + k < frames.length && frames[i + k].voiced; k++) {
-        if (Math.abs(frames[i + k].midiRaw - settledCenter) <= 0.45) {
+    if (stepDiff >= 0.78 && stepDiff <= 2.3) {
+      for (let k = 4; k <= 28 && i + k < frames.length && frames[i + k].voiced; k++) {
+        if (Math.abs(frames[i + k].midiRaw - settledCenter) <= 0.5) {
           returnsToCenter = true;
           break;
         }
       }
     }
 
-    if (stepDiff >= 0.78 && !returnsToCenter && curMidis.length >= 3) {
+    const minHoldFrames = stepDiff >= 1.8 ? 4 : 6;
+    if (stepDiff >= 0.82 && !returnsToCenter && curMidis.length >= minHoldFrames) {
       flushSegment(i - 1);
       curStartIdx = i;
       curMidis = [f.midiRaw];
