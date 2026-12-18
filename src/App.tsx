@@ -49,6 +49,30 @@ const SLEEP_TIMERS = [0, 15, 30, 60] as const;
 const LAST_CATEGORY_KEY = 'isaimazhai_last_category';
 const LAST_DEVOTIONAL_SUB_KEY = 'isaimazhai_last_devotional_sub';
 const LAST_SONG_KEY = 'isaimazhai_last_song_id';
+const APK_DOWNLOADED_KEY = 'isaimazhai_apk_downloaded';
+
+function detectInstalledAppContext(): boolean {
+  if (typeof window === 'undefined') return false;
+  const standalone =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+  const androidWebView = /;\s*wv\)/i.test(window.navigator.userAgent);
+  const fromAndroidApp =
+    typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
+  return standalone || androidWebView || fromAndroidApp;
+}
+
+function readApkDownloaded(): boolean {
+  try {
+    return (
+      localStorage.getItem(APK_DOWNLOADED_KEY) === '1' ||
+      localStorage.getItem('isaimazhai_pwa_installed') === '1'
+    );
+  } catch {
+    return false;
+  }
+}
 
 type SongCategoryId = 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'capture' | 'developer';
 type DevotionalSubId = 'hindu' | 'islamic' | 'christian';
@@ -140,6 +164,30 @@ export default function App() {
   const [deletePlaylistTarget, setDeletePlaylistTarget] = useState<Playlist | null>(null);
   const [isPlaybackZoomed, setIsPlaybackZoomed] = useState(false);
   const [zoomSuppressedUntilMs, setZoomSuppressedUntilMs] = useState(0);
+  const [hasDownloadedApk, setHasDownloadedApk] = useState<boolean>(
+    () => detectInstalledAppContext() || readApkDownloaded()
+  );
+
+  useEffect(() => {
+    if (detectInstalledAppContext()) {
+      setHasDownloadedApk(true);
+    }
+    const navWithRelated = navigator as Navigator & {
+      getInstalledRelatedApps?: () => Promise<Array<{ id?: string; url?: string }>>;
+    };
+    navWithRelated.getInstalledRelatedApps?.()
+      .then((apps) => {
+        if (Array.isArray(apps) && apps.length > 0) {
+          setHasDownloadedApk(true);
+        }
+      })
+      .catch(() => {
+        // ignore unsupported browser API errors
+      });
+    const onAppInstalled = () => setHasDownloadedApk(true);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => window.removeEventListener('appinstalled', onAppInstalled);
+  }, []);
 
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -1166,7 +1214,18 @@ export default function App() {
             <a
               href="/api/app/download"
               download="இசை மழை.apk"
-              onClick={() => {
+              onClick={(e) => {
+                if (detectInstalledAppContext() || hasDownloadedApk) {
+                  e.preventDefault();
+                  notify('இந்த செயலி ஏற்கனவே உங்கள் சாதனத்தில் நிறுவப்பட்டுள்ளது.', 'info');
+                  return;
+                }
+                try {
+                  localStorage.setItem(APK_DOWNLOADED_KEY, '1');
+                } catch {
+                  // ignore storage error
+                }
+                window.setTimeout(() => setHasDownloadedApk(true), 200);
                 notify('செயலி பதிவிறக்கம் தொடங்கியது...', 'info');
               }}
               className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors hover:opacity-90"
@@ -1175,8 +1234,16 @@ export default function App() {
                 borderColor: theme.border,
                 color: theme.textPrimary,
               }}
-              title={TA.pwa.downloadAppHint}
-              aria-label={TA.pwa.downloadAppHint}
+              title={
+                hasDownloadedApk
+                  ? 'இந்த செயலி ஏற்கனவே உங்கள் சாதனத்தில் நிறுவப்பட்டுள்ளது.'
+                  : TA.pwa.downloadAppHint
+              }
+              aria-label={
+                hasDownloadedApk
+                  ? 'இந்த செயலி ஏற்கனவே உங்கள் சாதனத்தில் நிறுவப்பட்டுள்ளது.'
+                  : TA.pwa.downloadAppHint
+              }
             >
               <Download className="w-3.5 h-3.5" />
             </a>
