@@ -226,6 +226,30 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     phoneMuted: '#596E5A',
     swatch: ['#F6F9F4', '#C7F841', '#44C634'],
   },
+  'sunset-orange': {
+    id: 'sunset-orange',
+    name: 'செம்மஞ்சள் ஒளி',
+    description: 'வெள்ளை பின்னணி & இளம் ஆரஞ்சு நிற ஒளி',
+    isDark: false,
+    appBg: '#FFF8F3',
+    surface: '#FFFFFF',
+    surfaceElevated: '#FFF1E6',
+    border: '#F7D9C4',
+    textPrimary: '#1F130B',
+    textMuted: '#7C5A43',
+    accent: '#F97316',
+    accentHover: '#EA580C',
+    accentText: '#FFFFFF',
+    stageGradient: 'linear-gradient(180deg, #FFC266 0%, #FF8A2B 50%, #EA580C 100%)',
+    stageHeadingColor: '#2A1205',
+    stageSubtextColor: '#4A200B',
+    phoneBg: '#FFFFFF',
+    phoneSurface: '#FFF4EB',
+    phoneBorder: '#F5D6BE',
+    phoneText: '#1F130B',
+    phoneMuted: '#7C5A43',
+    swatch: ['#FFF8F3', '#FF8A2B', '#EA580C'],
+  },
 };
 
 export const THEME_LIST: ThemeDefinition[] = [
@@ -234,4 +258,5 @@ export const THEME_LIST: ThemeDefinition[] = [
   THEMES['amoled-mint'],
   THEMES['moss-graphite'],
   THEMES['daylight-lime'],
+  THEMES['sunset-orange'],
 ];

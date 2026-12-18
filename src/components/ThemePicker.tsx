@@ -14,13 +14,13 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ activeTheme, onSelectT
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
+    const handleOutside = (e: Event) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
   }, []);
 
   return (
@@ -43,7 +43,7 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ activeTheme, onSelectT
 
       {open && (
         <div
-          className="absolute right-0 mt-2 w-72 rounded-2xl p-3 shadow-2xl z-50"
+          className="absolute right-0 mt-2 w-72 max-h-[75dvh] overflow-y-auto rounded-2xl p-3 shadow-2xl z-50"
           style={{
             backgroundColor: activeTheme.surface,
             border: `1px solid ${activeTheme.border}`,

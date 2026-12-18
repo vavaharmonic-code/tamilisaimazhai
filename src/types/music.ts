@@ -70,7 +70,8 @@ export type ThemeId =
   | 'emerald-midnight'
   | 'amoled-mint'
   | 'moss-graphite'
-  | 'daylight-lime';
+  | 'daylight-lime'
+  | 'sunset-orange';
 
 export interface ThemeDefinition {
   id: ThemeId;
