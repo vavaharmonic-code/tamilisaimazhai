@@ -340,7 +340,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
       aria-label="தமிழ் மொபைல் இசை பிளேயர்"
       className={`relative overflow-hidden flex items-center overscroll-none transition-all duration-500 ease-out ${
         isFullZoom
-          ? 'flex-1 min-h-0 w-full rounded-none p-1 sm:p-1.5 justify-center gap-0 shadow-none'
+          ? 'flex-1 min-h-0 w-full rounded-none px-2 sm:px-4 pt-[max(24px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))] sm:py-5 justify-center gap-0 shadow-none'
           : 'shrink-0 rounded-[24px] py-3.5 sm:py-5 px-2.5 sm:px-5 md:px-6 justify-between gap-2 sm:gap-4 md:gap-6 shadow-xl'
       }`}
       style={{
@@ -351,7 +351,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
       <div
         className={`relative flex-1 min-w-0 flex flex-col items-center justify-center transition-all duration-500 ease-out ${
           isFullZoom
-            ? 'max-w-[460px] sm:max-w-[476px] md:max-w-[492px]'
+            ? 'max-w-[380px] sm:max-w-[430px] md:max-w-[460px]'
             : 'max-w-[234px] sm:max-w-[270px] md:max-w-[296px]'
         }`}
       >
@@ -379,7 +379,9 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             style={{
               backgroundColor: theme.phoneBg,
               color: theme.phoneText,
-              height: isFullZoom ? 'calc(100dvh - 18px)' : 'clamp(416px, 52dvh, 488px)',
+              height: isFullZoom
+                ? 'min(82dvh, calc(100dvh - 96px), 710px)'
+                : 'clamp(416px, 52dvh, 488px)',
             }}
           >
             {/* Live Android Status Bar with Punch-Hole Camera */}
@@ -685,7 +687,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       {/* Flexible Album Artwork & Live Web Audio Visualizer (Absolute Image Prevents Flex Overflow) */}
                       <div
                         className={`relative w-full flex-1 min-h-[76px] ${
-                          isFullZoom ? 'max-h-[440px]' : 'max-h-[144px]'
+                          isFullZoom ? 'max-h-[340px]' : 'max-h-[144px]'
                         } rounded-xl overflow-hidden shadow-md transition-all duration-500`}
                       >
                         <img

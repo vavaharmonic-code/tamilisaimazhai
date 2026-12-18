@@ -1149,13 +1149,18 @@ export default function App() {
         }}
       >
         <div className="max-w-[520px] md:max-w-[620px] mx-auto px-3.5 h-12 flex items-center justify-between gap-2">
-          <span
-            className="font-display text-[17px] font-bold tracking-tight whitespace-nowrap shrink-0"
-            style={{ color: theme.textPrimary }}
+          <div
+            className={`flex items-center shrink-0 ${
+              theme.isDark ? 'rounded-lg bg-white/95 px-2 py-0.5 shadow-sm' : ''
+            }`}
           >
-            {TA.brandFirst}
-            <span style={{ color: theme.accent }}>{TA.brandSecond}</span>
-          </span>
+            <img
+              src="/assets/brand-logo.png"
+              alt={`${TA.brandFirst} ${TA.brandSecond}`}
+              className="h-8 sm:h-9 w-auto max-w-[148px] sm:max-w-[175px] object-contain"
+              style={theme.isDark ? undefined : { mixBlendMode: 'multiply' }}
+            />
+          </div>
 
           <div className="flex items-center gap-1.5">
             <button
