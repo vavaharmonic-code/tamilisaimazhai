@@ -138,6 +138,8 @@ export default function App() {
   const [developerModalOpen, setDeveloperModalOpen] = useState(false);
   const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
   const [deletePlaylistTarget, setDeletePlaylistTarget] = useState<Playlist | null>(null);
+  const [isPlaybackZoomed, setIsPlaybackZoomed] = useState(false);
+  const [zoomSuppressedUntilMs, setZoomSuppressedUntilMs] = useState(0);
 
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -394,6 +396,10 @@ export default function App() {
         setCaptureModalOpen(false);
         setDeveloperModalOpen((prev) => !prev);
         return;
+      }
+      if (category) {
+        setIsPlaybackZoomed(false);
+        setZoomSuppressedUntilMs(Date.now() + 4800);
       }
       setSelectedCategory(category);
       setShowFavoritesOnly(false);
@@ -753,6 +759,89 @@ export default function App() {
     songs,
   ]);
 
+  const suppressPlaybackZoom = useCallback((durationMs = 4800, collapseIfZoomed = false) => {
+    if (collapseIfZoomed) {
+      setIsPlaybackZoomed(false);
+    }
+    setZoomSuppressedUntilMs(Date.now() + durationMs);
+  }, []);
+
+  // Automatically zoom player stage when continuous playback starts; revert smoothly if playback stops
+  useEffect(() => {
+    const hasBlockingModal =
+      ragamModalOpen ||
+      captureModalOpen ||
+      developerModalOpen ||
+      isExited ||
+      Boolean(editingSong) ||
+      createPlaylistOpen ||
+      Boolean(deletePlaylistTarget);
+
+    if (hasBlockingModal || !player.currentSongId) {
+      setIsPlaybackZoomed(false);
+      return;
+    }
+
+    if (player.isPlaying) {
+      // Do not interrupt if user is typing in Search input
+      const activeEl = document.activeElement;
+      const isTyping =
+        activeEl &&
+        (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') &&
+        (activeEl as HTMLInputElement).type !== 'range';
+      if (isTyping) {
+        return;
+      }
+
+      const now = Date.now();
+      const delayMs = Math.max(1200, zoomSuppressedUntilMs - now);
+      const zoomInTimer = window.setTimeout(() => {
+        const currentFocus = document.activeElement;
+        const stillTyping =
+          currentFocus &&
+          (currentFocus.tagName === 'INPUT' || currentFocus.tagName === 'TEXTAREA') &&
+          (currentFocus as HTMLInputElement).type !== 'range';
+        if (stillTyping) {
+          setZoomSuppressedUntilMs(Date.now() + 4800);
+          return;
+        }
+        setIsPlaybackZoomed(true);
+      }, delayMs);
+      return () => window.clearTimeout(zoomInTimer);
+    }
+
+    // If not playing continuously, wait briefly (longer during track-to-track buffering) then revert
+    const revertDelayMs = player.isBuffering ? 4500 : 1500;
+    const zoomOutTimer = window.setTimeout(() => {
+      setIsPlaybackZoomed(false);
+    }, revertDelayMs);
+    return () => window.clearTimeout(zoomOutTimer);
+  }, [
+    player.isPlaying,
+    player.isBuffering,
+    player.currentSongId,
+    ragamModalOpen,
+    captureModalOpen,
+    developerModalOpen,
+    isExited,
+    editingSong,
+    createPlaylistOpen,
+    deletePlaylistTarget,
+    zoomSuppressedUntilMs,
+  ]);
+
+  // Allow Escape key to minimize zoomed player back to original size
+  useEffect(() => {
+    if (!isPlaybackZoomed) return;
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        suppressPlaybackZoom(4800, true);
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [isPlaybackZoomed, suppressPlaybackZoom]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1049,7 +1138,11 @@ export default function App() {
 
       {/* Minimal Full-Screen Top Bar — Brand + Install/Fullscreen + Theme Switcher */}
       <header
-        className="shrink-0 z-30 border-b backdrop-blur-md"
+        className={`shrink-0 z-30 backdrop-blur-md overflow-hidden transition-all duration-500 ease-out ${
+          isPlaybackZoomed
+            ? 'max-h-0 opacity-0 border-b-0 pointer-events-none'
+            : 'max-h-14 opacity-100 border-b'
+        }`}
         style={{
           backgroundColor: theme.isDark ? `${theme.appBg}EB` : `${theme.surface}EB`,
           borderColor: theme.border,
@@ -1117,7 +1210,13 @@ export default function App() {
       </header>
 
       {/* Full-Screen Sticky Player + Independently Scrolling Song List (Mobile & Tablet Responsive) */}
-      <main className="flex-1 min-h-0 w-full max-w-[520px] md:max-w-[620px] mx-auto px-2.5 sm:px-4 pt-2 pb-2 flex flex-col gap-2 overflow-hidden">
+      <main
+        className={`flex-1 min-h-0 w-full mx-auto flex flex-col overflow-hidden transition-all duration-500 ease-out ${
+          isPlaybackZoomed
+            ? 'max-w-[960px] px-2 sm:px-5 pt-2 sm:pt-3 pb-2 sm:pb-3 gap-0'
+            : 'max-w-[520px] md:max-w-[620px] px-2.5 sm:px-4 pt-2 pb-2 gap-2'
+        }`}
+      >
         {/* 1. Compact Green-Gradient Mobile Player — Always Pinned on Screen */}
         <AndroidPhonePlayer
           theme={theme}
@@ -1147,6 +1246,8 @@ export default function App() {
           isDeveloperModalOpen={developerModalOpen}
           onSelectCategory={handleSelectCategory}
           refreshTrigger={refreshTrigger}
+          isFullZoom={isPlaybackZoomed}
+          onExitZoom={() => suppressPlaybackZoom(4800, true)}
           onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
           onTogglePlayPause={() => void player.togglePlayPause()}
           onNext={player.playNext}
@@ -1179,43 +1280,66 @@ export default function App() {
         />
 
         {/* 2. Clean Tamil MP3 Song List — Scrolls Independently Below Pinned Player */}
-        <SongListSection
-          theme={theme}
-          songs={activeListSongs}
-          playlists={playlists}
-          currentSongId={player.currentSongId}
-          isPlaying={player.isPlaying}
-          isLoadingDrive={activeIsLoading}
-          driveError={activeDriveError}
-          downloadingIds={downloadingIds}
-          emptyMessage={
-            showFavoritesOnly ? TA.songList.noFavoritesYet : TA.songList.noCategorySelected
-          }
-          showFavoritesOnly={showFavoritesOnly}
-          favoritesCount={favoriteSongs.length}
-          onToggleFavoritesFilter={() => setShowFavoritesOnly((prev) => !prev)}
-          showDevotionalSubMenu={selectedCategory === 'devotional'}
-          devotionalSub={devotionalSub}
-          onSelectDevotionalSub={handleSelectDevotionalSub}
-          scrollToPlayingTrigger={scrollToPlayingTrigger}
-          onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
-          onTogglePlayPause={() => void player.togglePlayPause()}
-          onToggleFavorite={handleToggleFavorite}
-          onCacheOffline={(song) => void handleCacheOffline(song)}
-          onRemoveOfflineCache={(song) => void handleRemoveOfflineCache(song)}
-          onAddSongToPlaylist={(plId, sId) => void handleAddSongToPlaylist(plId, sId)}
-          onOpenCreatePlaylist={() => setCreatePlaylistOpen(true)}
-          onOpenTagModal={(song) => setEditingSong(song)}
-          onRefreshDrive={() =>
-            selectedCategory === 'devotional' && devotionalSub
-              ? void loadDevotionalSubCatalog(devotionalSub, true)
-              : selectedCategory === 'new'
-              ? void loadNew2kCatalog(true)
-              : selectedCategory === 'classic'
-              ? void loadClassicCatalog(true)
-              : void loadPublicDriveCatalog(true)
-          }
-        />
+        <div
+          onPointerDownCapture={() => {
+            if (!isPlaybackZoomed && player.isPlaying) {
+              suppressPlaybackZoom(4800, false);
+            }
+          }}
+          onWheelCapture={() => {
+            if (!isPlaybackZoomed && player.isPlaying) {
+              suppressPlaybackZoom(4800, false);
+            }
+          }}
+          onTouchStartCapture={() => {
+            if (!isPlaybackZoomed && player.isPlaying) {
+              suppressPlaybackZoom(4800, false);
+            }
+          }}
+          className={`flex flex-col min-h-0 overflow-hidden transition-all duration-500 ease-out ${
+            isPlaybackZoomed
+              ? 'flex-[0_0_0px] max-h-0 opacity-0 pointer-events-none'
+              : 'flex-1 opacity-100'
+          }`}
+        >
+          <SongListSection
+            theme={theme}
+            songs={activeListSongs}
+            playlists={playlists}
+            currentSongId={player.currentSongId}
+            isPlaying={player.isPlaying}
+            isLoadingDrive={activeIsLoading}
+            driveError={activeDriveError}
+            downloadingIds={downloadingIds}
+            emptyMessage={
+              showFavoritesOnly ? TA.songList.noFavoritesYet : TA.songList.noCategorySelected
+            }
+            showFavoritesOnly={showFavoritesOnly}
+            favoritesCount={favoriteSongs.length}
+            onToggleFavoritesFilter={() => setShowFavoritesOnly((prev) => !prev)}
+            showDevotionalSubMenu={selectedCategory === 'devotional'}
+            devotionalSub={devotionalSub}
+            onSelectDevotionalSub={handleSelectDevotionalSub}
+            scrollToPlayingTrigger={scrollToPlayingTrigger}
+            onPlaySong={(songId, qIds) => player.playSong(songId, qIds)}
+            onTogglePlayPause={() => void player.togglePlayPause()}
+            onToggleFavorite={handleToggleFavorite}
+            onCacheOffline={(song) => void handleCacheOffline(song)}
+            onRemoveOfflineCache={(song) => void handleRemoveOfflineCache(song)}
+            onAddSongToPlaylist={(plId, sId) => void handleAddSongToPlaylist(plId, sId)}
+            onOpenCreatePlaylist={() => setCreatePlaylistOpen(true)}
+            onOpenTagModal={(song) => setEditingSong(song)}
+            onRefreshDrive={() =>
+              selectedCategory === 'devotional' && devotionalSub
+                ? void loadDevotionalSubCatalog(devotionalSub, true)
+                : selectedCategory === 'new'
+                ? void loadNew2kCatalog(true)
+                : selectedCategory === 'classic'
+                ? void loadClassicCatalog(true)
+                : void loadPublicDriveCatalog(true)
+            }
+          />
+        </div>
       </main>
 
       {/* Modals for Metadata Tagging, Ragam Details, Mic Capture & Playlists */}
