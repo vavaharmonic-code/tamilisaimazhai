@@ -1141,14 +1141,14 @@ export default function App() {
         className={`shrink-0 z-30 backdrop-blur-md transition-all duration-500 ease-out ${
           isPlaybackZoomed
             ? 'max-h-0 opacity-0 border-b-0 pointer-events-none overflow-hidden'
-            : 'max-h-16 opacity-100 border-b overflow-visible'
+            : 'max-h-20 opacity-100 border-b overflow-visible'
         }`}
         style={{
           backgroundColor: theme.isDark ? `${theme.appBg}EB` : `${theme.surface}EB`,
           borderColor: theme.border,
         }}
       >
-        <div className="max-w-[520px] md:max-w-[620px] mx-auto px-3.5 h-[54px] flex items-center justify-between gap-2">
+        <div className="max-w-[520px] md:max-w-[620px] mx-auto px-3.5 h-[58px] sm:h-[62px] flex items-center justify-between gap-2">
           <div
             className={`flex items-center shrink-0 ${
               theme.isDark ? 'rounded-lg bg-white/95 px-2 py-0.5 shadow-sm' : ''
@@ -1157,7 +1157,7 @@ export default function App() {
             <img
               src="/assets/brand-logo.png"
               alt={`${TA.brandFirst} ${TA.brandSecond}`}
-              className="h-[37px] sm:h-[42px] w-auto max-w-[172px] sm:max-w-[202px] object-contain"
+              className="h-[43px] sm:h-[48px] w-auto max-w-[198px] sm:max-w-[232px] object-contain"
               style={theme.isDark ? undefined : { mixBlendMode: 'multiply' }}
             />
           </div>
