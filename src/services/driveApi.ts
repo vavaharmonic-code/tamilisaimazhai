@@ -129,7 +129,14 @@ export async function fetchPublicDriveSongs(
 
     if (res.ok && data && Array.isArray(data.tracks)) {
       backendProxyAvailable = true;
-      return mapTracksToSongs(data.tracks, existingSongs, cachedIds);
+      if (data.tracks.length > 0) {
+        return mapTracksToSongs(data.tracks, existingSongs, cachedIds);
+      }
+      const fallbackTracks = getFallbackCatalogTracks(folderId);
+      if (fallbackTracks.length > 0) {
+        return mapTracksToSongs(fallbackTracks, existingSongs, cachedIds);
+      }
+      return [];
     }
 
     // If /api returned a non-JSON 404/error page (e.g. static deployment or Vercel without server.ts),
