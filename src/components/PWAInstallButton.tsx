@@ -6,9 +6,13 @@ import { ThemeDefinition } from '../types/music';
 
 interface PWAInstallButtonProps {
   theme: ThemeDefinition;
+  hideDownloadButton?: boolean;
 }
 
-export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme }) => {
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
+  theme,
+  hideDownloadButton = false,
+}) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -38,7 +42,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme }) => 
 
   return (
     <div className="flex items-center gap-1.5">
-      {!isInstalled && isInstallable && (
+      {!hideDownloadButton && !isInstalled && isInstallable && (
         <button
           type="button"
           onClick={() => void install()}
@@ -54,7 +58,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme }) => 
         </button>
       )}
 
-      {!isInstalled && !isInstallable && isIOS && (
+      {!hideDownloadButton && !isInstalled && !isInstallable && isIOS && (
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}

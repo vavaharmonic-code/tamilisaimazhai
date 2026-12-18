@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LogOut, RefreshCw, X } from 'lucide-react';
+import { Check, Download, LogOut, RefreshCw, X } from 'lucide-react';
 import { AndroidPhonePlayer } from './components/AndroidPhonePlayer';
 import { CaptureModal } from './components/CaptureModal';
 import { DeveloperModal } from './components/DeveloperModal';
@@ -23,6 +23,7 @@ import {
   THEMES,
 } from './constants/themes';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import {
   downloadPublicDriveAudioBlob,
   fetchPublicDriveSongs,
@@ -140,6 +141,8 @@ export default function App() {
   const [deletePlaylistTarget, setDeletePlaylistTarget] = useState<Playlist | null>(null);
   const [isPlaybackZoomed, setIsPlaybackZoomed] = useState(false);
   const [zoomSuppressedUntilMs, setZoomSuppressedUntilMs] = useState(0);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -1148,7 +1151,7 @@ export default function App() {
           borderColor: theme.border,
         }}
       >
-        <div className="max-w-[520px] md:max-w-[620px] mx-auto px-3.5 h-[58px] sm:h-[62px] flex items-center justify-between gap-2">
+        <div className="max-w-[520px] md:max-w-[620px] mx-auto px-2.5 sm:px-3.5 h-[58px] sm:h-[62px] flex items-center justify-between gap-2">
           <div
             className={`flex items-center shrink-0 ${
               theme.isDark ? 'rounded-lg bg-white/95 px-2 py-0.5 shadow-sm' : ''
@@ -1162,7 +1165,63 @@ export default function App() {
             />
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            {(() => {
+              const headerDownloadPct =
+                player.currentSong && downloadingIds[player.currentSong.id] !== undefined
+                  ? downloadingIds[player.currentSong.id]
+                  : undefined;
+              const isCachedActive = isInstalled && Boolean(player.currentSong?.isOfflineCached);
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isInstalled) {
+                      if (isInstallable) {
+                        void install();
+                      } else {
+                        setShowInstallGuide(true);
+                      }
+                    } else if (player.currentSong) {
+                      void handleCacheOffline(player.currentSong);
+                    } else {
+                      setShowInstallGuide(true);
+                    }
+                  }}
+                  disabled={isInstalled && headerDownloadPct !== undefined}
+                  className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
+                  style={{
+                    backgroundColor: isCachedActive ? theme.accent : theme.surfaceElevated,
+                    borderColor: isCachedActive ? theme.accent : theme.border,
+                    color: isCachedActive ? theme.accentText : theme.textPrimary,
+                  }}
+                  title={
+                    !isInstalled
+                      ? TA.pwa.downloadAppHint
+                      : player.currentSong?.isOfflineCached
+                      ? TA.player.offlineSaved
+                      : TA.player.saveOffline
+                  }
+                  aria-label={
+                    !isInstalled
+                      ? TA.pwa.downloadAppHint
+                      : player.currentSong?.isOfflineCached
+                      ? TA.player.offlineSaved
+                      : TA.player.saveOffline
+                  }
+                >
+                  {isInstalled && headerDownloadPct !== undefined ? (
+                    <span className="text-[10px] font-mono-num font-semibold">
+                      {headerDownloadPct}%
+                    </span>
+                  ) : isCachedActive ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              );
+            })()}
             <button
               type="button"
               onClick={() => {
@@ -1194,7 +1253,7 @@ export default function App() {
             >
               <RefreshCw className={`w-3.5 h-3.5 ${activeIsLoading ? 'animate-spin' : ''}`} />
             </button>
-            <PWAInstallButton theme={theme} />
+            <PWAInstallButton theme={theme} hideDownloadButton />
             <ThemePicker activeTheme={theme} onSelectTheme={setThemeId} />
             <button
               type="button"
@@ -1395,6 +1454,41 @@ export default function App() {
         onClose={() => setDeletePlaylistTarget(null)}
         onConfirmDelete={(id) => void handleDeletePlaylist(id)}
       />
+
+      {showInstallGuide && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          onClick={() => setShowInstallGuide(false)}
+        >
+          <div
+            className="w-full max-w-xs rounded-2xl p-5 border shadow-2xl"
+            style={{
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              color: theme.textPrimary,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-display text-base font-bold">{TA.pwa.iosTitle}</h3>
+            <p className="mt-2.5 text-xs leading-relaxed" style={{ color: theme.textMuted }}>
+              {isIOS ? TA.pwa.iosStep1 : TA.pwa.browserInstallStep1}
+              <br />
+              {isIOS ? TA.pwa.iosStep2 : TA.pwa.browserInstallStep2}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowInstallGuide(false)}
+              className="mt-4 w-full py-2 rounded-xl text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: theme.accent,
+                color: theme.accentText,
+              }}
+            >
+              {TA.pwa.close}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Toast Feedback */}
       {toast && (
