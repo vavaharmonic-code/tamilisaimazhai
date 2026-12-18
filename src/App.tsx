@@ -1213,7 +1213,7 @@ export default function App() {
       <main
         className={`flex-1 min-h-0 w-full mx-auto flex flex-col overflow-hidden transition-all duration-500 ease-out ${
           isPlaybackZoomed
-            ? 'max-w-[960px] px-2 sm:px-5 pt-2 sm:pt-3 pb-2 sm:pb-3 gap-0'
+            ? 'max-w-full px-0 pt-0 pb-0 gap-0'
             : 'max-w-[520px] md:max-w-[620px] px-2.5 sm:px-4 pt-2 pb-2 gap-2'
         }`}
       >

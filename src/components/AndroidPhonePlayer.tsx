@@ -340,30 +340,18 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
       aria-label="தமிழ் மொபைல் இசை பிளேயர்"
       className={`relative overflow-hidden flex items-center overscroll-none transition-all duration-500 ease-out ${
         isFullZoom
-          ? 'flex-1 min-h-0 w-full rounded-[24px] py-3 sm:py-5 px-3 sm:px-6 md:px-10 justify-center gap-3 sm:gap-8 md:gap-12 shadow-2xl'
+          ? 'flex-1 min-h-0 w-full rounded-none p-1 sm:p-1.5 justify-center gap-0 shadow-none'
           : 'shrink-0 rounded-[24px] py-3.5 sm:py-5 px-2.5 sm:px-5 md:px-6 justify-between gap-2 sm:gap-4 md:gap-6 shadow-xl'
       }`}
       style={{
         background: theme.stageGradient,
       }}
     >
-      {isFullZoom && onExitZoom && (
-        <button
-          type="button"
-          onClick={onExitZoom}
-          title="சிறிதாக்கு"
-          aria-label="சிறிதாக்கு"
-          className="absolute top-2.5 right-2.5 sm:top-4 sm:right-4 z-30 w-9 h-9 rounded-full flex items-center justify-center text-white/90 hover:text-white bg-black/30 hover:bg-black/45 border border-white/25 backdrop-blur-md shadow-md transition-all active:scale-95"
-        >
-          <Minimize2 className="w-4 h-4" />
-        </button>
-      )}
-
       {/* Left-Aligned Compact Android Phone Frame with Breathing Space (Mobile & Tablet Responsive) */}
       <div
         className={`relative flex-1 min-w-0 flex flex-col items-center justify-center transition-all duration-500 ease-out ${
           isFullZoom
-            ? 'max-w-[296px] sm:max-w-[356px] md:max-w-[404px]'
+            ? 'max-w-[460px] sm:max-w-[476px] md:max-w-[492px]'
             : 'max-w-[234px] sm:max-w-[270px] md:max-w-[296px]'
         }`}
       >
@@ -391,7 +379,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             style={{
               backgroundColor: theme.phoneBg,
               color: theme.phoneText,
-              height: isFullZoom ? 'clamp(500px, 82dvh, 720px)' : 'clamp(416px, 52dvh, 488px)',
+              height: isFullZoom ? 'calc(100dvh - 18px)' : 'clamp(416px, 52dvh, 488px)',
             }}
           >
             {/* Live Android Status Bar with Punch-Hole Camera */}
@@ -498,31 +486,46 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                 {activeHeaderTitle}
               </span>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setPhoneTab('player');
-                  setShowEq((s) => !s);
-                }}
-                className="w-8 h-8 -mr-1 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 relative"
-                style={{
-                  color:
-                    (showEq && phoneTab === 'player') || (eqEnabled && eqPreset !== 'flat')
-                      ? theme.accent
-                      : theme.phoneMuted,
-                }}
-                aria-label={TA.phoneHeaders.eq}
-                title={TA.phoneHeaders.eq}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                {eqEnabled && eqPreset !== 'flat' && (
-                  <span
-                    aria-hidden="true"
-                    className="w-1.5 h-1.5 rounded-full absolute top-1.5 right-1.5"
-                    style={{ backgroundColor: theme.accent }}
-                  />
+              <div className="flex items-center gap-0.5 shrink-0">
+                {isFullZoom && onExitZoom && (
+                  <button
+                    type="button"
+                    onClick={onExitZoom}
+                    className="w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    style={{ color: theme.phoneMuted }}
+                    aria-label="சிறிதாக்கு"
+                    title="சிறிதாக்கு"
+                  >
+                    <Minimize2 className="w-3.5 h-3.5" />
+                  </button>
                 )}
-              </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhoneTab('player');
+                    setShowEq((s) => !s);
+                  }}
+                  className="w-8 h-8 -mr-1 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 relative"
+                  style={{
+                    color:
+                      (showEq && phoneTab === 'player') || (eqEnabled && eqPreset !== 'flat')
+                        ? theme.accent
+                        : theme.phoneMuted,
+                  }}
+                  aria-label={TA.phoneHeaders.eq}
+                  title={TA.phoneHeaders.eq}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  {eqEnabled && eqPreset !== 'flat' && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full absolute top-1.5 right-1.5"
+                      style={{ backgroundColor: theme.accent }}
+                    />
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* Main Screen Content — Locked in Player/EQ so Mobile Touch Sliders Never Move Player */}
@@ -540,7 +543,11 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             >
               {/* TAB 1: NOW PLAYING / EQUALIZER */}
               {phoneTab === 'player' && (
-                <div className="flex flex-col h-full min-h-0 justify-between gap-1.5">
+                <div
+                  className={`flex flex-col h-full min-h-0 justify-between ${
+                    isFullZoom ? 'gap-2.5 sm:gap-3' : 'gap-1.5'
+                  }`}
+                >
                   {showEq ? (
                     <div
                       className="flex flex-col h-full justify-between gap-2 touch-none overscroll-none select-none"
@@ -678,7 +685,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                       {/* Flexible Album Artwork & Live Web Audio Visualizer (Absolute Image Prevents Flex Overflow) */}
                       <div
                         className={`relative w-full flex-1 min-h-[76px] ${
-                          isFullZoom ? 'max-h-[300px] sm:max-h-[340px]' : 'max-h-[144px]'
+                          isFullZoom ? 'max-h-[440px]' : 'max-h-[144px]'
                         } rounded-xl overflow-hidden shadow-md transition-all duration-500`}
                       >
                         <img
@@ -1357,11 +1364,13 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
       <div
         ref={railRef}
         onScroll={(e) => setRailAtTop(e.currentTarget.scrollTop <= 4)}
-        className={`w-[82px] sm:w-[100px] md:w-[116px] shrink-0 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar relative z-20 select-none transition-all duration-500 ease-out ${
-          isFullZoom ? 'pt-7 sm:pt-0' : ''
+        className={`relative z-20 select-none transition-all duration-500 ease-out ${
+          isFullZoom
+            ? 'w-0 max-w-0 opacity-0 pointer-events-none overflow-hidden p-0 m-0'
+            : 'w-[82px] sm:w-[100px] md:w-[116px] shrink-0 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar opacity-100'
         }`}
         style={{
-          height: isFullZoom ? 'clamp(500px, 82dvh, 720px)' : 'clamp(426px, 53dvh, 498px)',
+          height: isFullZoom ? '0px' : 'clamp(426px, 53dvh, 498px)',
           maskImage: railAtTop
             ? 'linear-gradient(to bottom, black 0%, black 90%, transparent 100%)'
             : 'linear-gradient(to bottom, transparent 0%, black 7%, black 91%, transparent 100%)',
