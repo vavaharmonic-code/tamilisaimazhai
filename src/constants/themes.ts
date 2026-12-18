@@ -1,5 +1,6 @@
 import { EqPreset, TamilEra, TamilMood, ThemeDefinition, ThemeId } from '../types/music';
 
+export const NEW_2K_DRIVE_FOLDER_ID = '1T6_grVJd9MQKfu-d17UeOxneEjYVBOhp';
 export const CLASSIC_DRIVE_FOLDER_ID = '1rNa6yt9imW5GziIaCMKwL90udEHnd9Bf';
 export const DEFAULT_DRIVE_FOLDER_IDS = [
   '1iqIDiHuplQJillm-OveSo4_KcxFQmuKK',

@@ -4,6 +4,7 @@ import classicCatalogSnapshot from '../data/classicCatalog.json';
 import devotionalCatalogSnapshot from '../data/devotionalCatalog.json';
 import driveCatalogSnapshot from '../data/driveCatalog.json';
 import islamicCatalogSnapshot from '../data/islamicCatalog.json';
+import new2kCatalogSnapshot from '../data/new2kCatalog.json';
 import { Song } from '../types/music';
 import { formatSongTitle, inferTamilMetadata } from '../utils/tamilMetadata';
 
@@ -75,6 +76,7 @@ function mapTracksToSongs(
 
 function getFallbackCatalogTracks(folderId: string): PublicDriveTrackDto[] {
   const snapshots = [
+    new2kCatalogSnapshot as PublicFolderResponse,
     driveCatalogSnapshot as PublicFolderResponse,
     classicCatalogSnapshot as PublicFolderResponse,
     devotionalCatalogSnapshot as PublicFolderResponse,

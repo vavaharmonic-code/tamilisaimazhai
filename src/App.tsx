@@ -19,6 +19,7 @@ import {
   DEVOTIONAL_CHRISTIAN_FOLDER_ID,
   DEVOTIONAL_HINDU_FOLDER_ID,
   DEVOTIONAL_ISLAMIC_FOLDER_ID,
+  NEW_2K_DRIVE_FOLDER_ID,
   THEMES,
 } from './constants/themes';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
@@ -104,6 +105,7 @@ export default function App() {
   const theme = THEMES[themeId];
 
   const [songs, setSongs] = useState<Song[]>([]);
+  const [new2kSongs, setNew2kSongs] = useState<Song[]>([]);
   const [classicSongs, setClassicSongs] = useState<Song[]>([]);
   const [devotionalCatalogs, setDevotionalCatalogs] = useState<Record<DevotionalSubId, Song[]>>({
     hindu: [],
@@ -117,9 +119,11 @@ export default function App() {
   const [offlineBytes, setOfflineBytes] = useState<number>(0);
   const [isOnline, setIsOnline] = useState<boolean>(() => navigator.onLine);
   const [isLoadingDrive, setIsLoadingDrive] = useState<boolean>(true);
+  const [isLoadingNew2k, setIsLoadingNew2k] = useState<boolean>(false);
   const [isLoadingClassic, setIsLoadingClassic] = useState<boolean>(false);
   const [isLoadingDevotional, setIsLoadingDevotional] = useState<boolean>(false);
   const [driveError, setDriveError] = useState<string | null>(null);
+  const [new2kError, setNew2kError] = useState<string | null>(null);
   const [classicError, setClassicError] = useState<string | null>(null);
   const [devotionalError, setDevotionalError] = useState<string | null>(null);
   const [downloadingIds, setDownloadingIds] = useState<Record<string, number>>({});
@@ -172,6 +176,7 @@ export default function App() {
 
   const updateAllCatalogLists = useCallback((updater: (list: Song[]) => Song[]) => {
     setSongs(updater);
+    setNew2kSongs(updater);
     setClassicSongs(updater);
     setDevotionalCatalogs((prev) => ({
       hindu: updater(prev.hindu),
@@ -229,6 +234,46 @@ export default function App() {
       }
     },
     [notify, songs]
+  );
+
+  const loadNew2kCatalog = useCallback(
+    async (forceRefresh = false) => {
+      setIsLoadingNew2k(true);
+      setNew2kError(null);
+      try {
+        const [stats, storedSongs] = await Promise.all([
+          getOfflineBlobStats(),
+          getAllSongs().catch(() => [] as Song[]),
+        ]);
+        const baseline = new2kSongs.length > 0 ? new2kSongs : storedSongs;
+        const fetched = await fetchPublicDriveSongs(
+          NEW_2K_DRIVE_FOLDER_ID,
+          baseline,
+          stats.cachedIds,
+          forceRefresh
+        );
+        const shuffled = shuffleSongs(fetched);
+        await putSongsBatch(fetched);
+        setNew2kSongs(shuffled);
+        setOfflineBytes(stats.totalBytes);
+
+        for (const s of shuffled.slice(0, 2)) {
+          if (!s.isOfflineCached && s.driveFileId) {
+            prefetchPublicDriveSong(s.driveFileId);
+          }
+        }
+
+        if (forceRefresh) {
+          notify(TA.toasts.loadedDrive(fetched.length), 'info');
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : TA.toasts.folderError;
+        setNew2kError(msg);
+      } finally {
+        setIsLoadingNew2k(false);
+      }
+    },
+    [new2kSongs, notify]
   );
 
   const loadClassicCatalog = useCallback(
@@ -369,13 +414,22 @@ export default function App() {
         } catch {
           // ignore
         }
+      } else if (category === 'new' && new2kSongs.length === 0) {
+        void loadNew2kCatalog(false);
       } else if (category === 'old' && songs.length === 0) {
         void loadPublicDriveCatalog(false);
       } else if (category === 'classic' && classicSongs.length === 0) {
         void loadClassicCatalog(false);
       }
     },
-    [classicSongs.length, loadClassicCatalog, loadPublicDriveCatalog, songs.length]
+    [
+      classicSongs.length,
+      loadClassicCatalog,
+      loadNew2kCatalog,
+      loadPublicDriveCatalog,
+      new2kSongs.length,
+      songs.length,
+    ]
   );
 
   // Instant boot: restore cached songs/playlists from IndexedDB AND pre-fetch Old + Devotional Drive catalogs silently
@@ -404,8 +458,11 @@ export default function App() {
       if (!active) return;
       try {
         const stats = await getOfflineBlobStats();
-        const [driveSongs, fetchedClassicSongs, hinduSongs, islamicSongs, christianSongs] = await Promise.all([
+        const [driveSongs, fetchedNew2kSongs, fetchedClassicSongs, hinduSongs, islamicSongs, christianSongs] = await Promise.all([
           fetchPublicDriveSongs(DEFAULT_DRIVE_FOLDER_ID, restoredSongs, stats.cachedIds, false),
+          fetchPublicDriveSongs(NEW_2K_DRIVE_FOLDER_ID, restoredSongs, stats.cachedIds, false).catch(
+            () => [] as Song[]
+          ),
           fetchPublicDriveSongs(CLASSIC_DRIVE_FOLDER_ID, restoredSongs, stats.cachedIds, false).catch(
             () => [] as Song[]
           ),
@@ -422,18 +479,21 @@ export default function App() {
         if (!active) return;
         const localOnly = restoredSongs.filter((s) => s.source === 'local');
         const combinedOld = shuffleSongs([...localOnly, ...driveSongs]);
+        const shuffledNew2k = shuffleSongs(fetchedNew2kSongs);
         const shuffledClassic = shuffleSongs(fetchedClassicSongs);
         const shuffledHindu = shuffleSongs(hinduSongs);
         const shuffledIslamic = shuffleSongs(islamicSongs);
         const shuffledChristian = shuffleSongs(christianSongs);
         await putSongsBatch([
           ...driveSongs,
+          ...fetchedNew2kSongs,
           ...fetchedClassicSongs,
           ...hinduSongs,
           ...islamicSongs,
           ...christianSongs,
         ]);
         setSongs(combinedOld);
+        setNew2kSongs(shuffledNew2k);
         setClassicSongs(shuffledClassic);
         setDevotionalCatalogs({
           hindu: shuffledHindu,
@@ -444,6 +504,7 @@ export default function App() {
         // Pre-warm first songs so tapping Play starts instantaneously
         for (const s of [
           ...combinedOld.slice(0, 2),
+          ...shuffledNew2k.slice(0, 1),
           ...shuffledClassic.slice(0, 1),
           ...shuffledHindu.slice(0, 1),
         ]) {
@@ -468,12 +529,13 @@ export default function App() {
   const songsById = useMemo(() => {
     const map = new Map<string, Song>();
     for (const s of songs) map.set(s.id, s);
+    for (const s of new2kSongs) map.set(s.id, s);
     for (const s of classicSongs) map.set(s.id, s);
     for (const s of devotionalCatalogs.hindu) map.set(s.id, s);
     for (const s of devotionalCatalogs.islamic) map.set(s.id, s);
     for (const s of devotionalCatalogs.christian) map.set(s.id, s);
     return map;
-  }, [songs, classicSongs, devotionalCatalogs]);
+  }, [songs, new2kSongs, classicSongs, devotionalCatalogs]);
 
   const allCatalogSongs = useMemo(() => Array.from(songsById.values()), [songsById]);
 
@@ -484,6 +546,7 @@ export default function App() {
 
   const activeListSongs = useMemo(() => {
     if (showFavoritesOnly) return favoriteSongs;
+    if (selectedCategory === 'new') return new2kSongs;
     if (selectedCategory === 'old') return songs;
     if (selectedCategory === 'classic') return classicSongs;
     if (selectedCategory === 'devotional') {
@@ -494,6 +557,7 @@ export default function App() {
     showFavoritesOnly,
     favoriteSongs,
     selectedCategory,
+    new2kSongs,
     songs,
     classicSongs,
     devotionalSub,
@@ -506,6 +570,8 @@ export default function App() {
     ? devotionalSub
       ? isLoadingDevotional
       : false
+    : selectedCategory === 'new'
+    ? isLoadingNew2k
     : selectedCategory === 'classic'
     ? isLoadingClassic
     : selectedCategory === 'old'
@@ -517,6 +583,8 @@ export default function App() {
     ? devotionalSub
       ? devotionalError
       : null
+    : selectedCategory === 'new'
+    ? new2kError
     : selectedCategory === 'classic'
     ? classicError
     : selectedCategory === 'old'
@@ -558,6 +626,8 @@ export default function App() {
         const queueSource =
           activeListSongs.length > 0 && activeListSongs.some((s) => s.id === savedSongId)
             ? activeListSongs
+            : new2kSongs.some((s) => s.id === savedSongId)
+            ? new2kSongs
             : classicSongs.some((s) => s.id === savedSongId)
             ? classicSongs
             : devotionalCatalogs.hindu.some((s) => s.id === savedSongId)
@@ -575,7 +645,7 @@ export default function App() {
     } catch {
       // ignore storage read error
     }
-  }, [activeListSongs, classicSongs, devotionalCatalogs, player, songs, songsById]);
+  }, [activeListSongs, classicSongs, devotionalCatalogs, new2kSongs, player, songs, songsById]);
 
   // When the user stops exploring the app while a song is playing, automatically return to the playing song's list & scroll to it
   useEffect(() => {
@@ -611,6 +681,7 @@ export default function App() {
       const inHindu = devotionalCatalogs.hindu.some((s) => s.id === playingId);
       const inIslamic = devotionalCatalogs.islamic.some((s) => s.id === playingId);
       const inChristian = devotionalCatalogs.christian.some((s) => s.id === playingId);
+      const inNew2k = new2kSongs.some((s) => s.id === playingId);
       const inClassic = classicSongs.some((s) => s.id === playingId);
       const inOld = songs.some((s) => s.id === playingId);
 
@@ -627,6 +698,8 @@ export default function App() {
         } else if (inChristian) {
           setSelectedCategory('devotional');
           setDevotionalSub('christian');
+        } else if (inNew2k) {
+          setSelectedCategory('new');
         } else if (inClassic) {
           setSelectedCategory('classic');
         } else if (inOld) {
@@ -671,6 +744,7 @@ export default function App() {
     createPlaylistOpen,
     deletePlaylistTarget,
     activeListSongs,
+    new2kSongs,
     classicSongs,
     devotionalCatalogs,
     ragamModalOpen,
@@ -1002,6 +1076,8 @@ export default function App() {
                 }
                 if (selectedCategory === 'devotional' && devotionalSub) {
                   void loadDevotionalSubCatalog(devotionalSub, true);
+                } else if (selectedCategory === 'new') {
+                  void loadNew2kCatalog(true);
                 } else if (selectedCategory === 'classic') {
                   void loadClassicCatalog(true);
                 } else {
@@ -1133,6 +1209,8 @@ export default function App() {
           onRefreshDrive={() =>
             selectedCategory === 'devotional' && devotionalSub
               ? void loadDevotionalSubCatalog(devotionalSub, true)
+              : selectedCategory === 'new'
+              ? void loadNew2kCatalog(true)
               : selectedCategory === 'classic'
               ? void loadClassicCatalog(true)
               : void loadPublicDriveCatalog(true)
