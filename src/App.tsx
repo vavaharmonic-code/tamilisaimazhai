@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, LogOut, RefreshCw, X } from 'lucide-react';
+import { Download, LogOut, RefreshCw, X } from 'lucide-react';
 import { AndroidPhonePlayer } from './components/AndroidPhonePlayer';
 import { CaptureModal } from './components/CaptureModal';
 import { DeveloperModal } from './components/DeveloperModal';
@@ -1166,62 +1166,26 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5">
-            {(() => {
-              const headerDownloadPct =
-                player.currentSong && downloadingIds[player.currentSong.id] !== undefined
-                  ? downloadingIds[player.currentSong.id]
-                  : undefined;
-              const isCachedActive = isInstalled && Boolean(player.currentSong?.isOfflineCached);
-              return (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!isInstalled) {
-                      if (isInstallable) {
-                        void install();
-                      } else {
-                        setShowInstallGuide(true);
-                      }
-                    } else if (player.currentSong) {
-                      void handleCacheOffline(player.currentSong);
-                    } else {
-                      setShowInstallGuide(true);
-                    }
-                  }}
-                  disabled={isInstalled && headerDownloadPct !== undefined}
-                  className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
-                  style={{
-                    backgroundColor: isCachedActive ? theme.accent : theme.surfaceElevated,
-                    borderColor: isCachedActive ? theme.accent : theme.border,
-                    color: isCachedActive ? theme.accentText : theme.textPrimary,
-                  }}
-                  title={
-                    !isInstalled
-                      ? TA.pwa.downloadAppHint
-                      : player.currentSong?.isOfflineCached
-                      ? TA.player.offlineSaved
-                      : TA.player.saveOffline
-                  }
-                  aria-label={
-                    !isInstalled
-                      ? TA.pwa.downloadAppHint
-                      : player.currentSong?.isOfflineCached
-                      ? TA.player.offlineSaved
-                      : TA.player.saveOffline
-                  }
-                >
-                  {isInstalled && headerDownloadPct !== undefined ? (
-                    <span className="text-[10px] font-mono-num font-semibold">
-                      {headerDownloadPct}%
-                    </span>
-                  ) : isCachedActive ? (
-                    <Check className="w-3.5 h-3.5" />
-                  ) : (
-                    <Download className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              );
-            })()}
+            <button
+              type="button"
+              onClick={() => {
+                if (isInstallable) {
+                  void install();
+                } else {
+                  setShowInstallGuide(true);
+                }
+              }}
+              className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors hover:opacity-90"
+              style={{
+                backgroundColor: theme.surfaceElevated,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              }}
+              title={TA.pwa.downloadAppHint}
+              aria-label={TA.pwa.downloadAppHint}
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1470,6 +1434,11 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-display text-base font-bold">{TA.pwa.iosTitle}</h3>
+            {isInstalled && (
+              <p className="mt-2 text-xs font-medium" style={{ color: theme.accent }}>
+                இந்த செயலி ஏற்கனவே உங்கள் சாதனத்தில் நிறுவப்பட்டுள்ளது.
+              </p>
+            )}
             <p className="mt-2.5 text-xs leading-relaxed" style={{ color: theme.textMuted }}>
               {isIOS ? TA.pwa.iosStep1 : TA.pwa.browserInstallStep1}
               <br />
