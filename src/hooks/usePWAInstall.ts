@@ -5,6 +5,12 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+declare global {
+  interface Window {
+    __pwaDeferredPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
 const INSTALLED_STORAGE_KEY = 'isaimazhai_pwa_installed';
 
 function detectStandalone(): boolean {
@@ -16,36 +22,66 @@ function detectStandalone(): boolean {
   );
 }
 
-let sharedDeferredPrompt: BeforeInstallPromptEvent | null = null;
+let sharedDeferredPrompt: BeforeInstallPromptEvent | null =
+  typeof window !== 'undefined' ? window.__pwaDeferredPrompt ?? null : null;
 const promptListeners = new Set<() => void>();
 
 function notifyListeners() {
   promptListeners.forEach((cb) => cb());
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e: Event) => {
+    e.preventDefault();
+    sharedDeferredPrompt = e as BeforeInstallPromptEvent;
+    window.__pwaDeferredPrompt = sharedDeferredPrompt;
+    try {
+      localStorage.removeItem(INSTALLED_STORAGE_KEY);
+    } catch {
+      // ignore storage error
+    }
+    notifyListeners();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    sharedDeferredPrompt = null;
+    window.__pwaDeferredPrompt = null;
+    try {
+      localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
+    } catch {
+      // ignore storage error
+    }
+    notifyListeners();
+  });
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
-    sharedDeferredPrompt
+    () => sharedDeferredPrompt ?? (typeof window !== 'undefined' ? window.__pwaDeferredPrompt ?? null : null)
   );
   const [isInstalled, setIsInstalled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return detectStandalone() || localStorage.getItem(INSTALLED_STORAGE_KEY) === '1';
+    return detectStandalone();
   });
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
     const syncState = () => {
-      setDeferredPrompt(sharedDeferredPrompt);
+      const earlyPrompt = sharedDeferredPrompt ?? window.__pwaDeferredPrompt ?? null;
+      if (earlyPrompt && !sharedDeferredPrompt) {
+        sharedDeferredPrompt = earlyPrompt;
+      }
+      setDeferredPrompt(earlyPrompt);
       const standalone = detectStandalone();
       if (standalone) {
-        localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
+        try {
+          localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
+        } catch {
+          // ignore
+        }
         setIsInstalled(true);
-      } else if (sharedDeferredPrompt) {
-        // Browser offered install prompt again (e.g., user uninstalled the PWA)
-        localStorage.removeItem(INSTALLED_STORAGE_KEY);
-        setIsInstalled(false);
       } else {
-        setIsInstalled(localStorage.getItem(INSTALLED_STORAGE_KEY) === '1');
+        setIsInstalled(false);
       }
     };
 
@@ -55,45 +91,55 @@ export function usePWAInstall() {
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(ua));
 
-    const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      sharedDeferredPrompt = e as BeforeInstallPromptEvent;
-      localStorage.removeItem(INSTALLED_STORAGE_KEY);
-      notifyListeners();
-    };
-
-    const handleAppInstalled = () => {
-      sharedDeferredPrompt = null;
-      localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
-      notifyListeners();
-    };
-
     const standaloneQuery = window.matchMedia('(display-mode: standalone)');
     const handleDisplayModeChange = () => syncState();
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('appinstalled', handleAppInstalled);
     standaloneQuery.addEventListener?.('change', handleDisplayModeChange);
 
     return () => {
       promptListeners.delete(syncState);
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstalled);
       standaloneQuery.removeEventListener?.('change', handleDisplayModeChange);
     };
   }, []);
 
-  const install = async () => {
-    if (!sharedDeferredPrompt) return false;
-    await sharedDeferredPrompt.prompt();
-    const { outcome } = await sharedDeferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      sharedDeferredPrompt = null;
-      localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
-      notifyListeners();
-      return true;
+  const install = async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
+    let promptEvt = sharedDeferredPrompt ?? window.__pwaDeferredPrompt ?? null;
+
+    // If SW just registered, wait briefly for beforeinstallprompt to arrive before giving up
+    if (!promptEvt && !detectStandalone() && typeof window !== 'undefined') {
+      promptEvt = await new Promise<BeforeInstallPromptEvent | null>((resolve) => {
+        const timer = window.setTimeout(() => {
+          promptListeners.delete(onPrompt);
+          resolve(sharedDeferredPrompt ?? window.__pwaDeferredPrompt ?? null);
+        }, 1200);
+        const onPrompt = () => {
+          const found = sharedDeferredPrompt ?? window.__pwaDeferredPrompt ?? null;
+          if (found) {
+            window.clearTimeout(timer);
+            promptListeners.delete(onPrompt);
+            resolve(found);
+          }
+        };
+        promptListeners.add(onPrompt);
+      });
     }
-    return false;
+
+    if (!promptEvt) return 'unavailable';
+    await promptEvt.prompt();
+    const { outcome } = await promptEvt.userChoice;
+    sharedDeferredPrompt = null;
+    window.__pwaDeferredPrompt = null;
+    if (outcome === 'accepted') {
+      try {
+        localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
+      } catch {
+        // ignore
+      }
+      setIsInstalled(true);
+      notifyListeners();
+      return 'accepted';
+    }
+    notifyListeners();
+    return 'dismissed';
   };
 
   return {

@@ -34,6 +34,19 @@
   </head>
   <body class="antialiased selection:bg-lime-400/30 selection:text-lime-200 overflow-hidden overscroll-none">
     <div id="root"></div>
+    <script>
+      window.__pwaDeferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__pwaDeferredPrompt = e;
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__pwaDeferredPrompt = null;
+        try {
+          localStorage.setItem('isaimazhai_pwa_installed', '1');
+        } catch (err) {}
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

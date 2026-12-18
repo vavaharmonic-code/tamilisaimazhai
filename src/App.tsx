@@ -141,8 +141,7 @@ export default function App() {
   const [deletePlaylistTarget, setDeletePlaylistTarget] = useState<Playlist | null>(null);
   const [isPlaybackZoomed, setIsPlaybackZoomed] = useState(false);
   const [zoomSuppressedUntilMs, setZoomSuppressedUntilMs] = useState(0);
-  const [showInstallGuide, setShowInstallGuide] = useState(false);
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstalled, isIOS, install } = usePWAInstall();
 
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -1169,11 +1168,21 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                if (isInstallable) {
-                  void install();
-                } else {
-                  setShowInstallGuide(true);
-                }
+                void (async () => {
+                  if (isInstalled) {
+                    notify('செயலி ஏற்கனவே உங்கள் சாதனத்தில் நிறுவப்பட்டுள்ளது.', 'info');
+                    return;
+                  }
+                  const result = await install();
+                  if (result === 'unavailable') {
+                    notify(
+                      isIOS
+                        ? 'சஃபாரி Share (பகிர்) -> "Add to Home Screen" மூலம் சேர்க்கவும்.'
+                        : 'உலாவி மெனுவில் (⋮) "Install app" / "Add to Home screen" மூலம் நிறுவவும்.',
+                      'info'
+                    );
+                  }
+                })();
               }}
               className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors hover:opacity-90"
               style={{
@@ -1418,46 +1427,6 @@ export default function App() {
         onClose={() => setDeletePlaylistTarget(null)}
         onConfirmDelete={(id) => void handleDeletePlaylist(id)}
       />
-
-      {showInstallGuide && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
-          onClick={() => setShowInstallGuide(false)}
-        >
-          <div
-            className="w-full max-w-xs rounded-2xl p-5 border shadow-2xl"
-            style={{
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-              color: theme.textPrimary,
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="font-display text-base font-bold">{TA.pwa.iosTitle}</h3>
-            {isInstalled && (
-              <p className="mt-2 text-xs font-medium" style={{ color: theme.accent }}>
-                இந்த செயலி ஏற்கனவே உங்கள் சாதனத்தில் நிறுவப்பட்டுள்ளது.
-              </p>
-            )}
-            <p className="mt-2.5 text-xs leading-relaxed" style={{ color: theme.textMuted }}>
-              {isIOS ? TA.pwa.iosStep1 : TA.pwa.browserInstallStep1}
-              <br />
-              {isIOS ? TA.pwa.iosStep2 : TA.pwa.browserInstallStep2}
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowInstallGuide(false)}
-              className="mt-4 w-full py-2 rounded-xl text-xs font-semibold cursor-pointer"
-              style={{
-                backgroundColor: theme.accent,
-                color: theme.accentText,
-              }}
-            >
-              {TA.pwa.close}
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Toast Feedback */}
       {toast && (
