@@ -23,7 +23,6 @@ import {
   THEMES,
 } from './constants/themes';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
-import { usePWAInstall } from './hooks/usePWAInstall';
 import {
   downloadPublicDriveAudioBlob,
   fetchPublicDriveSongs,
@@ -141,7 +140,6 @@ export default function App() {
   const [deletePlaylistTarget, setDeletePlaylistTarget] = useState<Playlist | null>(null);
   const [isPlaybackZoomed, setIsPlaybackZoomed] = useState(false);
   const [zoomSuppressedUntilMs, setZoomSuppressedUntilMs] = useState(0);
-  const { isInstalled, isIOS, install } = usePWAInstall();
 
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -1165,24 +1163,11 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5">
-            <button
-              type="button"
+            <a
+              href="/api/app/download"
+              download="இசை மழை.apk"
               onClick={() => {
-                void (async () => {
-                  if (isInstalled) {
-                    notify('செயலி ஏற்கனவே உங்கள் சாதனத்தில் நிறுவப்பட்டுள்ளது.', 'info');
-                    return;
-                  }
-                  const result = await install();
-                  if (result === 'unavailable') {
-                    notify(
-                      isIOS
-                        ? 'சஃபாரி Share (பகிர்) -> "Add to Home Screen" மூலம் சேர்க்கவும்.'
-                        : 'உலாவி மெனுவில் (⋮) "Install app" / "Add to Home screen" மூலம் நிறுவவும்.',
-                      'info'
-                    );
-                  }
-                })();
+                notify('செயலி பதிவிறக்கம் தொடங்கியது...', 'info');
               }}
               className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors hover:opacity-90"
               style={{
@@ -1194,7 +1179,7 @@ export default function App() {
               aria-label={TA.pwa.downloadAppHint}
             >
               <Download className="w-3.5 h-3.5" />
-            </button>
+            </a>
             <button
               type="button"
               onClick={() => {
