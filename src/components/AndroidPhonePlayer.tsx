@@ -1341,8 +1341,8 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
         <div className="flex flex-col items-center pt-2 pb-5 gap-3.5 sm:gap-4">
           {(
             [
-              { id: 'new', label: 'New', image: '/assets/categories/new.png?v=2' },
-              { id: 'old', label: 'Old', image: '/assets/categories/old.png?v=2' },
+              { id: 'new', label: '2k Songs', image: '/assets/categories/new.png?v=2' },
+              { id: 'old', label: '80s-90s', image: '/assets/categories/old.png?v=2' },
               { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png?v=2' },
               { id: 'devotional', label: 'Devotional', image: '/assets/categories/devotional.png?v=2' },
               { id: 'ragam', label: 'Ragam', image: '/assets/categories/ragam.png?v=3' },
