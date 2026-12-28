@@ -109,6 +109,8 @@ interface AndroidPhonePlayerProps {
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
   onCycleRate: () => void;
+  transposeSemitones?: number;
+  onSetTranspose?: (semitones: number) => void;
   onToggleEqEnabled: () => void;
   onApplyEqPreset: (preset: EqPresetId) => void;
   onSetEqBand: (index: number, gain: number) => void;
@@ -118,12 +120,13 @@ interface AndroidPhonePlayerProps {
   onCacheOffline?: (song: Song) => void;
   onOpenCreatePlaylist: () => void;
   onRequestDeletePlaylist: (playlist: Playlist) => void;
-  selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'capture' | 'developer' | null;
+  selectedCategory: 'new' | 'old' | 'classic' | 'devotional' | 'agent' | 'ragam' | 'capture' | 'developer' | null;
+  isAgentModalOpen?: boolean;
   isRagamModalOpen?: boolean;
   isCaptureModalOpen?: boolean;
   isDeveloperModalOpen?: boolean;
   onSelectCategory: (
-    category: 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'capture' | 'developer' | null
+    category: 'new' | 'old' | 'classic' | 'devotional' | 'agent' | 'ragam' | 'capture' | 'developer' | null
   ) => void;
   refreshTrigger?: number;
   isFullZoom?: boolean;
@@ -144,6 +147,8 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   shuffle,
   repeatMode,
   playbackRate,
+  transposeSemitones = 0,
+  onSetTranspose,
   eqEnabled,
   eqPreset,
   eqGains,
@@ -170,6 +175,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   onOpenCreatePlaylist,
   onRequestDeletePlaylist,
   selectedCategory,
+  isAgentModalOpen = false,
   isRagamModalOpen = false,
   isCaptureModalOpen = false,
   isDeveloperModalOpen = false,
@@ -182,6 +188,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   const [phoneSearch, setPhoneSearch] = useState('');
   const [browseFilter, setBrowseFilter] = useState<'all' | 'offline' | 'favorites'>('all');
   const [showEq, setShowEq] = useState(false);
+  const [showTransposeBar, setShowTransposeBar] = useState(false);
   const railRef = useRef<HTMLDivElement>(null);
   const [railAtTop, setRailAtTop] = useState(true);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -814,13 +821,73 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         </button>
                       </div>
 
-                      {/* Utility Controls: Volume (Always Visible), Speed, Sleep Timer */}
+                      {/* Utility Controls: Volume (Always Visible), Speed, Transpose, Sleep Timer */}
                       <div
-                        className="flex items-center justify-between gap-1.5 pt-1.5 pb-0.5 border-t shrink-0 min-h-[30px] relative z-10"
+                        className="flex items-center justify-between gap-1 pt-1.5 pb-0.5 border-t shrink-0 min-h-[30px] relative z-20"
                         style={{ borderColor: theme.phoneBorder }}
                       >
+                        {showTransposeBar && onSetTranspose && (
+                          <div
+                            className="absolute bottom-full right-0 mb-1.5 rounded-xl px-2 py-1.5 border shadow-2xl flex items-center gap-1 z-40"
+                            style={{
+                              backgroundColor: theme.surfaceElevated,
+                              borderColor: theme.accent,
+                            }}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onSetTranspose(transposeSemitones - 1)}
+                              disabled={transposeSemitones <= -6}
+                              className="w-5 h-5 rounded-md text-[11px] font-bold flex items-center justify-center cursor-pointer disabled:opacity-35"
+                              style={{ backgroundColor: theme.phoneSurface, color: theme.phoneText }}
+                              aria-label="Transpose minus"
+                            >
+                              -
+                            </button>
+                            {([-2, -1, 0, 1, 2] as const).map((st) => {
+                              const activeSt = transposeSemitones === st;
+                              const label = st > 0 ? `+${st}` : `${st}`;
+                              return (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  onClick={() => onSetTranspose(st)}
+                                  className="px-1.5 py-0.5 rounded-md text-[10px] font-mono-num font-bold cursor-pointer"
+                                  style={{
+                                    backgroundColor: activeSt ? theme.accent : theme.phoneSurface,
+                                    color: activeSt ? theme.accentText : theme.phoneText,
+                                  }}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              onClick={() => onSetTranspose(transposeSemitones + 1)}
+                              disabled={transposeSemitones >= 6}
+                              className="w-5 h-5 rounded-md text-[11px] font-bold flex items-center justify-center cursor-pointer disabled:opacity-35"
+                              style={{ backgroundColor: theme.phoneSurface, color: theme.phoneText }}
+                              aria-label="Transpose plus"
+                            >
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowTransposeBar(false)}
+                              className="w-5 h-5 rounded-md flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100"
+                              style={{ color: theme.phoneMuted }}
+                              aria-label={TA.pwa.close}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+
                         <div
-                          className="flex items-center gap-1 flex-1 min-w-[76px] touch-none"
+                          className="flex items-center gap-1 flex-1 min-w-[38px] touch-none"
                           onPointerDown={(e) => e.stopPropagation()}
                           onTouchStart={(e) => e.stopPropagation()}
                         >
@@ -851,7 +918,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                             onPointerUp={(e) => e.currentTarget.blur()}
                             onTouchStart={(e) => e.stopPropagation()}
                             onTouchEnd={(e) => e.currentTarget.blur()}
-                            className="isai-range w-full min-w-[48px] h-[5px] rounded-full touch-none"
+                            className="isai-range w-full min-w-[32px] h-[5px] rounded-full touch-none"
                             style={{
                               background: `linear-gradient(to right, ${theme.accent} ${
                                 (isMuted ? 0 : volume) * 100
@@ -862,6 +929,24 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
+                          {onSetTranspose && (
+                            <button
+                              type="button"
+                              onClick={() => setShowTransposeBar((s) => !s)}
+                              className="px-1.5 py-0.5 rounded-md text-[10px] font-mono-num font-semibold cursor-pointer whitespace-nowrap"
+                              style={{
+                                backgroundColor:
+                                  transposeSemitones !== 0 ? theme.accent : theme.phoneSurface,
+                                color:
+                                  transposeSemitones !== 0 ? theme.accentText : theme.phoneMuted,
+                              }}
+                              title="சுருதி மாற்றம் (Transpose)"
+                              aria-label="சுருதி மாற்றம் (Transpose)"
+                            >
+                              ♫{transposeSemitones > 0 ? `+${transposeSemitones}` : transposeSemitones}
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={onCycleRate}
@@ -1278,13 +1363,16 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               { id: 'old', label: '80s-90s', image: '/assets/categories/old.png?v=2' },
               { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png?v=2' },
               { id: 'devotional', label: 'Devotional', image: '/assets/categories/devotional.png?v=2' },
+              { id: 'agent', label: 'AI Agent', image: '/assets/categories/ai-agent.png?v=1' },
               { id: 'ragam', label: 'Ragam', image: '/assets/categories/ragam.png?v=3' },
               { id: 'capture', label: 'Capture', image: '/assets/categories/capture.png?v=1' },
               { id: 'developer', label: 'Developer', image: '/assets/categories/developer.png?v=2' },
             ] as const
           ).map((cat) => {
             const active =
-              cat.id === 'ragam'
+              cat.id === 'agent'
+                ? Boolean(isAgentModalOpen)
+                : cat.id === 'ragam'
                 ? Boolean(isRagamModalOpen)
                 : cat.id === 'capture'
                 ? Boolean(isCaptureModalOpen)
@@ -1296,7 +1384,10 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() =>
-                  cat.id === 'ragam' || cat.id === 'capture' || cat.id === 'developer'
+                  cat.id === 'agent' ||
+                  cat.id === 'ragam' ||
+                  cat.id === 'capture' ||
+                  cat.id === 'developer'
                     ? onSelectCategory(cat.id)
                     : onSelectCategory(selectedCategory === cat.id ? null : cat.id)
                 }

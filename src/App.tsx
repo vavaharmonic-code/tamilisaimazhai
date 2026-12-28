@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, LogOut, RefreshCw, X } from 'lucide-react';
+import { AiAgentModal } from './components/AiAgentModal';
 import { AndroidPhonePlayer } from './components/AndroidPhonePlayer';
 import { CaptureModal } from './components/CaptureModal';
 import { DeveloperModal } from './components/DeveloperModal';
@@ -23,6 +24,7 @@ import {
   THEMES,
 } from './constants/themes';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
+import { AgentAction } from './services/agentApi';
 import {
   downloadPublicDriveAudioBlob,
   fetchPublicDriveSongs,
@@ -40,7 +42,7 @@ import {
   putSongsBatch,
   saveOfflineAudioBlob,
 } from './services/offlineDb';
-import { Playlist, Song, ThemeId } from './types/music';
+import { EqPresetId, Playlist, Song, ThemeId } from './types/music';
 import { parseMp3Id3Tags } from './utils/id3Parser';
 import { formatSongTitle, inferTamilMetadata } from './utils/tamilMetadata';
 
@@ -74,7 +76,15 @@ function readApkDownloaded(): boolean {
   }
 }
 
-type SongCategoryId = 'new' | 'old' | 'classic' | 'devotional' | 'ragam' | 'capture' | 'developer';
+type SongCategoryId =
+  | 'new'
+  | 'old'
+  | 'classic'
+  | 'devotional'
+  | 'agent'
+  | 'ragam'
+  | 'capture'
+  | 'developer';
 type DevotionalSubId = 'hindu' | 'islamic' | 'christian';
 
 const DEVOTIONAL_FOLDER_MAP: Record<DevotionalSubId, string> = {
@@ -157,6 +167,7 @@ export default function App() {
   const restoredLastSongRef = useRef<boolean>(false);
 
   const [editingSong, setEditingSong] = useState<Song | null>(null);
+  const [aiAgentModalOpen, setAiAgentModalOpen] = useState(false);
   const [ragamModalOpen, setRagamModalOpen] = useState(false);
   const [captureModalOpen, setCaptureModalOpen] = useState(false);
   const [developerModalOpen, setDeveloperModalOpen] = useState(false);
@@ -427,19 +438,29 @@ export default function App() {
 
   const handleSelectCategory = useCallback(
     (category: SongCategoryId | null) => {
+      if (category === 'agent') {
+        setRagamModalOpen(false);
+        setCaptureModalOpen(false);
+        setDeveloperModalOpen(false);
+        setAiAgentModalOpen((prev) => !prev);
+        return;
+      }
       if (category === 'ragam') {
+        setAiAgentModalOpen(false);
         setCaptureModalOpen(false);
         setDeveloperModalOpen(false);
         setRagamModalOpen((prev) => !prev);
         return;
       }
       if (category === 'capture') {
+        setAiAgentModalOpen(false);
         setRagamModalOpen(false);
         setDeveloperModalOpen(false);
         setCaptureModalOpen((prev) => !prev);
         return;
       }
       if (category === 'developer') {
+        setAiAgentModalOpen(false);
         setRagamModalOpen(false);
         setCaptureModalOpen(false);
         setDeveloperModalOpen((prev) => !prev);
@@ -706,6 +727,7 @@ export default function App() {
     if (
       !player.isPlaying ||
       !player.currentSongId ||
+      aiAgentModalOpen ||
       ragamModalOpen ||
       captureModalOpen ||
       developerModalOpen ||
@@ -801,11 +823,91 @@ export default function App() {
     new2kSongs,
     classicSongs,
     devotionalCatalogs,
+    aiAgentModalOpen,
     ragamModalOpen,
     captureModalOpen,
     developerModalOpen,
     songs,
   ]);
+
+  const handleTransposeChange = useCallback(
+    (semitones: number) => {
+      const applied = player.setTranspose(semitones);
+      const label = applied > 0 ? `+${applied}` : `${applied}`;
+      notify(
+        applied === 0
+          ? 'சுருதி மாற்றம் இயல்பான நிலைக்கு (0) மீட்டமைக்கப்பட்டது.'
+          : `பாடல் சுருதி ${label} Transpose ஆக மாற்றப்பட்டது.`,
+        'info'
+      );
+    },
+    [notify, player]
+  );
+
+  const handleAgentAction = useCallback(
+    (action: AgentAction) => {
+      switch (action.type) {
+        case 'set_transpose': {
+          const val = Number(action.value ?? 0);
+          if (Number.isFinite(val)) {
+            handleTransposeChange(val);
+          }
+          break;
+        }
+        case 'play_song': {
+          const songId = String(action.value || '');
+          if (songId) {
+            player.playSong(songId);
+            setAiAgentModalOpen(false);
+          }
+          break;
+        }
+        case 'toggle_play':
+          void player.togglePlayPause();
+          break;
+        case 'next_song':
+          player.playNext();
+          break;
+        case 'prev_song':
+          player.playPrev();
+          break;
+        case 'open_modal': {
+          const target = String(action.value || '');
+          setAiAgentModalOpen(false);
+          if (target === 'ragam') setRagamModalOpen(true);
+          else if (target === 'capture') setCaptureModalOpen(true);
+          else if (target === 'developer') setDeveloperModalOpen(true);
+          break;
+        }
+        case 'set_category': {
+          const cat = action.value as SongCategoryId;
+          if (cat) {
+            setAiAgentModalOpen(false);
+            handleSelectCategory(cat);
+          }
+          break;
+        }
+        case 'set_theme': {
+          const id = action.value as ThemeId;
+          if (id && THEMES[id]) {
+            setThemeId(id);
+          }
+          break;
+        }
+        case 'set_eq': {
+          const preset = action.value as EqPresetId;
+          if (preset) player.applyEqPreset(preset);
+          break;
+        }
+        case 'set_sleep': {
+          const min = Number(action.value ?? 0);
+          if (Number.isFinite(min)) player.setSleepTimer(min);
+          break;
+        }
+      }
+    },
+    [handleSelectCategory, handleTransposeChange, player]
+  );
 
   const suppressPlaybackZoom = useCallback((durationMs = 4800, collapseIfZoomed = false) => {
     if (collapseIfZoomed) {
@@ -817,6 +919,7 @@ export default function App() {
   // Automatically zoom player stage when continuous playback starts; revert smoothly if playback stops
   useEffect(() => {
     const hasBlockingModal =
+      aiAgentModalOpen ||
       ragamModalOpen ||
       captureModalOpen ||
       developerModalOpen ||
@@ -868,6 +971,7 @@ export default function App() {
     player.isPlaying,
     player.isBuffering,
     player.currentSongId,
+    aiAgentModalOpen,
     ragamModalOpen,
     captureModalOpen,
     developerModalOpen,
@@ -1330,6 +1434,7 @@ export default function App() {
           isOnline={isOnline}
           downloadingIds={downloadingIds}
           selectedCategory={selectedCategory}
+          isAgentModalOpen={aiAgentModalOpen}
           isRagamModalOpen={ragamModalOpen}
           isCaptureModalOpen={captureModalOpen}
           isDeveloperModalOpen={developerModalOpen}
@@ -1352,6 +1457,8 @@ export default function App() {
             );
             player.setPlaybackRate(PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length]);
           }}
+          transposeSemitones={player.transposeSemitones}
+          onSetTranspose={handleTransposeChange}
           onToggleEqEnabled={player.toggleEqEnabled}
           onApplyEqPreset={player.applyEqPreset}
           onSetEqBand={player.setEqBandGain}
@@ -1431,7 +1538,20 @@ export default function App() {
         </div>
       </main>
 
-      {/* Modals for Metadata Tagging, Ragam Details, Mic Capture & Playlists */}
+      {/* Modals for AI Agent, Metadata Tagging, Ragam Details, Mic Capture & Playlists */}
+      <AiAgentModal
+        theme={theme}
+        open={aiAgentModalOpen}
+        currentSong={player.currentSong}
+        isPlaying={player.isPlaying}
+        musicAnalysis={player.musicAnalysis}
+        transposeSemitones={player.transposeSemitones}
+        allSongs={allCatalogSongs}
+        onSetTranspose={handleTransposeChange}
+        onExecuteAction={handleAgentAction}
+        onClose={() => setAiAgentModalOpen(false)}
+      />
+
       <RagamInfoModal
         theme={theme}
         open={ragamModalOpen}

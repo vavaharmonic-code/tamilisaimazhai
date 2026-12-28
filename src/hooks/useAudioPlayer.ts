@@ -10,6 +10,7 @@ import {
 import { getOfflineAudioBlob } from '../services/offlineDb';
 import { EqPresetId, RepeatMode, Song, SongRagamAnalysis } from '../types/music';
 import { LiveAudioMusicAnalyzer } from '../utils/audioMusicAnalyzer';
+import { WebAudioPitchShifter } from '../utils/pitchShifter';
 import { formatSongTitle } from '../utils/tamilMetadata';
 
 interface UseAudioPlayerOptions {
@@ -33,6 +34,7 @@ export function useAudioPlayer({
   const analysisAnalyserRef = useRef<AnalyserNode | null>(null);
   const vocalAnalyserRef = useRef<AnalyserNode | null>(null);
   const vocalSideAnalyserRef = useRef<AnalyserNode | null>(null);
+  const pitchShifterRef = useRef<WebAudioPitchShifter | null>(null);
   const musicAnalyzerRef = useRef<LiveAudioMusicAnalyzer>(new LiveAudioMusicAnalyzer());
   const musicAnalysisCacheRef = useRef<Map<string, SongRagamAnalysis>>(new Map());
   const objectUrlRef = useRef<string | null>(null);
@@ -57,7 +59,8 @@ export function useAudioPlayer({
   const [eqGains, setEqGains] = useState<[number, number, number, number, number]>([0, 0, 0, 0, 0]);
   const [sleepTimerMin, setSleepTimerMinState] = useState<number>(0);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
-  const [spectrumBars, setSpectrumBars] = useState<number[]>(Array(16).fill(12));
+  const [transposeSemitones, setTransposeSemitonesState] = useState<number>(0);
+  const [spectrumBars, setSpectrumBars] = useState<number[]>(Array(16).fill(10));
   const [musicAnalysis, setMusicAnalysis] = useState<SongRagamAnalysis | null>(null);
   const [completedSongAnalysis, setCompletedSongAnalysis] = useState<{
     song: Song;
@@ -76,6 +79,7 @@ export function useAudioPlayer({
   const volumeRef = useRef(volume);
   const isMutedRef = useRef(isMuted);
   const playbackRateRef = useRef(playbackRate);
+  const transposeRef = useRef(transposeSemitones);
   const onSongUpdatedRef = useRef(onSongUpdated);
   const onNotifyRef = useRef(onNotify);
   const playNextRef = useRef<() => void>(() => {});
@@ -90,6 +94,7 @@ export function useAudioPlayer({
   volumeRef.current = volume;
   isMutedRef.current = isMuted;
   playbackRateRef.current = playbackRate;
+  transposeRef.current = transposeSemitones;
   onSongUpdatedRef.current = onSongUpdated;
   onNotifyRef.current = onNotify;
 
@@ -145,6 +150,7 @@ export function useAudioPlayer({
       }
       syncFiltersToAudioGraph(eqGainsRef.current, eqEnabledRef.current);
       syncVolumeToAudio(volumeRef.current, isMutedRef.current);
+      pitchShifterRef.current?.setTranspose(transposeRef.current);
       return;
     }
 
@@ -154,6 +160,8 @@ export function useAudioPlayer({
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new AudioCtx();
       const source = ctx.createMediaElementSource(audioRef.current);
+      const pitchShifter = new WebAudioPitchShifter(ctx);
+      pitchShifter.setTranspose(transposeRef.current);
 
       const filters = EQ_FREQUENCIES.map((freq, idx) => {
         const filter = ctx.createBiquadFilter();
@@ -188,7 +196,8 @@ export function useAudioPlayer({
       const silentGain = ctx.createGain();
       silentGain.gain.value = 0;
 
-      let node: AudioNode = source;
+      source.connect(pitchShifter.input);
+      let node: AudioNode = pitchShifter.output;
       for (const f of filters) {
         node.connect(f);
         node = f;
@@ -269,6 +278,7 @@ export function useAudioPlayer({
 
       audioRef.current.volume = 1;
       audioCtxRef.current = ctx;
+      pitchShifterRef.current = pitchShifter;
       filtersRef.current = filters;
       gainNodeRef.current = gainNode;
       analyserRef.current = analyser;
@@ -550,9 +560,41 @@ export function useAudioPlayer({
     playbackRateRef.current = rate;
     setPlaybackRateState(rate);
     if (audioRef.current) {
-      audioRef.current.playbackRate = rate;
+      if (audioCtxRef.current || transposeRef.current === 0) {
+        audioRef.current.playbackRate = rate;
+      } else {
+        audioRef.current.playbackRate = rate * Math.pow(2, transposeRef.current / 12);
+      }
     }
   }, []);
+
+  const setTranspose = useCallback(
+    (semitones: number) => {
+      const clamped = Math.max(-6, Math.min(6, Math.round(semitones)));
+      transposeRef.current = clamped;
+      setTransposeSemitonesState(clamped);
+      ensureAudioGraph();
+      if (audioCtxRef.current && pitchShifterRef.current) {
+        pitchShifterRef.current.setTranspose(clamped);
+        if (audioRef.current) {
+          audioRef.current.playbackRate = playbackRateRef.current;
+        }
+      } else if (audioRef.current) {
+        const media = audioRef.current as HTMLAudioElement & {
+          preservesPitch?: boolean;
+          mozPreservesPitch?: boolean;
+          webkitPreservesPitch?: boolean;
+        };
+        media.preservesPitch = clamped === 0;
+        media.mozPreservesPitch = clamped === 0;
+        media.webkitPreservesPitch = clamped === 0;
+        audioRef.current.playbackRate =
+          clamped === 0 ? playbackRateRef.current : playbackRateRef.current * Math.pow(2, clamped / 12);
+      }
+      return clamped;
+    },
+    [ensureAudioGraph]
+  );
 
   const cycleRepeat = useCallback(() => {
     setRepeatMode((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'));
@@ -684,6 +726,7 @@ export function useAudioPlayer({
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
       }
+      pitchShifterRef.current?.dispose();
     };
   }, []);
 
@@ -837,6 +880,7 @@ export function useAudioPlayer({
     shuffle,
     repeatMode,
     playbackRate,
+    transposeSemitones,
     eqEnabled,
     eqPreset,
     eqGains,
@@ -855,6 +899,7 @@ export function useAudioPlayer({
     setShuffle,
     cycleRepeat,
     setPlaybackRate,
+    setTranspose,
     toggleEqEnabled,
     applyEqPreset,
     setEqBandGain,
