@@ -468,11 +468,54 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                 )}
               </button>
 
-              <span className="text-[11.5px] font-semibold leading-normal py-0.5 truncate max-w-[185px] text-center">
-                {activeHeaderTitle}
-              </span>
+              {isFullZoom && isPlaying && !activeHeaderTitle ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory('agent')}
+                  className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full border shadow-xs cursor-pointer transition-transform active:scale-95"
+                  style={{
+                    backgroundColor: isAgentModalOpen ? theme.accent : theme.phoneSurface,
+                    borderColor: isAgentModalOpen ? theme.accent : theme.phoneBorder,
+                    color: isAgentModalOpen ? theme.accentText : theme.phoneText,
+                  }}
+                  title="AI Agent"
+                  aria-label="AI Agent"
+                >
+                  <img
+                    src="/assets/categories/ai-agent.png?v=1"
+                    alt=""
+                    className="w-5 h-5 rounded-full object-cover shrink-0"
+                  />
+                  <span className="text-[10.5px] font-bold tracking-tight whitespace-nowrap">
+                    AI Agent
+                  </span>
+                </button>
+              ) : (
+                <span className="text-[11.5px] font-semibold leading-normal py-0.5 truncate max-w-[185px] text-center">
+                  {activeHeaderTitle}
+                </span>
+              )}
 
               <div className="flex items-center gap-0.5 shrink-0">
+                {isFullZoom && isPlaying && Boolean(activeHeaderTitle) && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectCategory('agent')}
+                    className="w-7 h-7 rounded-full flex items-center justify-center overflow-hidden border cursor-pointer shrink-0 transition-transform active:scale-95"
+                    style={{
+                      borderColor: isAgentModalOpen ? theme.accent : theme.phoneBorder,
+                    }}
+                    title="AI Agent"
+                    aria-label="AI Agent"
+                  >
+                    <img
+                      src="/assets/categories/ai-agent.png?v=1"
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                )}
+
                 {isFullZoom && onExitZoom && (
                   <button
                     type="button"
@@ -1359,7 +1402,6 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
         <div className="flex flex-col items-center pt-2 pb-5 gap-3.5 sm:gap-4">
           {(
             [
-              { id: 'agent', label: 'AI Agent', image: '/assets/categories/ai-agent.png?v=1' },
               { id: 'new', label: '2k Songs', image: '/assets/categories/new.png?v=2' },
               { id: 'old', label: '80s-90s', image: '/assets/categories/old.png?v=2' },
               { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png?v=2' },
@@ -1370,9 +1412,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
             ] as const
           ).map((cat) => {
             const active =
-              cat.id === 'agent'
-                ? Boolean(isAgentModalOpen)
-                : cat.id === 'ragam'
+              cat.id === 'ragam'
                 ? Boolean(isRagamModalOpen)
                 : cat.id === 'capture'
                 ? Boolean(isCaptureModalOpen)
@@ -1384,7 +1424,6 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() =>
-                  cat.id === 'agent' ||
                   cat.id === 'ragam' ||
                   cat.id === 'capture' ||
                   cat.id === 'developer'
