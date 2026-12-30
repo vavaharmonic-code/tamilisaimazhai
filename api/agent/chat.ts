@@ -273,11 +273,17 @@ async function lookupGlobalSongOnWeb(songQuery: string): Promise<{
         query?: { search?: Array<{ pageid: number; title: string; snippet?: string }> };
       };
       for (const hit of data.query?.search ?? []) {
+        const snippetClean = (hit.snippet || '')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&quot;/g, '"')
+          .replace(/&#0?39;/g, "'")
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>');
         if (!wikiTitle) {
           wikiTitle = hit.title;
-          wikiSnippet = (hit.snippet || '').replace(/<[^>]+>/g, '');
+          wikiSnippet = snippetClean;
         }
-        const snippetClean = (hit.snippet || '').replace(/<[^>]+>/g, '');
         const quickRagam = findRagamInText(snippetClean);
         if (quickRagam) {
           wikiTitle = hit.title;
