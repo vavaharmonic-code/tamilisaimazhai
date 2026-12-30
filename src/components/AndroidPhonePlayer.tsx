@@ -482,7 +482,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                   aria-label="AI Agent"
                 >
                   <img
-                    src="/assets/categories/ai-agent.png?v=2"
+                    src="/assets/categories/ai-agent.png?v=3"
                     alt=""
                     className="w-5 h-5 rounded-full object-cover shrink-0"
                   />
@@ -509,7 +509,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
                     aria-label="AI Agent"
                   >
                     <img
-                      src="/assets/categories/ai-agent.png?v=2"
+                      src="/assets/categories/ai-agent.png?v=3"
                       alt=""
                       className="w-full h-full object-cover"
                     />
@@ -1402,7 +1402,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
         <div className="flex flex-col items-center pt-2 pb-5 gap-3.5 sm:gap-4">
           {(
             [
-              { id: 'agent', label: 'AI Agent', image: '/assets/categories/ai-agent.png?v=2' },
+              { id: 'agent', label: 'AI Agent', image: '/assets/categories/ai-agent.png?v=3' },
               { id: 'new', label: '2k Songs', image: '/assets/categories/new.png?v=2' },
               { id: 'old', label: '80s-90s', image: '/assets/categories/old.png?v=2' },
               { id: 'classic', label: 'Classic', image: '/assets/categories/classic.png?v=2' },
