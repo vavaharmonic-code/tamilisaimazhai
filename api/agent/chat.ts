@@ -381,17 +381,23 @@ function detectAppControlActions(
     return actions;
   }
 
-  if (/\b(play\s+next|next\s+song|skip|அடுத்த\s*பாடல்)\b/i.test(lower)) {
+  if (/\b(play\s+next|next\s+song|skip)\b/i.test(lower) || /அடுத்த\s*பாட/i.test(message)) {
     actions.push({ type: 'next_song', label: 'அடுத்த பாடல்', autoExecute: true });
-  } else if (/\b(prev|previous\s+song|முந்தைய\s*பாடல்)\b/i.test(lower)) {
+  } else if (/\b(prev|previous\s+song)\b/i.test(lower) || /முந்தைய\s*பாட/i.test(message)) {
     actions.push({ type: 'prev_song', label: 'முந்தைய பாடல்', autoExecute: true });
   } else if (/^(pause|stop|நிறுத்து|play|resume|இசை)$/i.test(lower.trim())) {
     actions.push({ type: 'toggle_play', label: 'இசை / நிறுத்து', autoExecute: true });
   }
 
-  if (/\b(orange|செம்மஞ்சள்)\b/i.test(lower) && /\b(theme|color|mode|நிறம்|தீம்)\b/i.test(lower)) {
+  if (
+    (/\borange\b/i.test(lower) || /செம்மஞ்சள்|ஆரஞ்சு/.test(message)) &&
+    (/\b(theme|color|mode)\b/i.test(lower) || /நிறம்|தீம்/.test(message))
+  ) {
     actions.push({ type: 'set_theme', label: 'ஆரஞ்சு தீம்', value: 'sunset-orange', autoExecute: true });
-  } else if (/\b(dark|black|கருப்பு)\b/i.test(lower) && /\b(theme|color|mode|நிறம்|தீம்)\b/i.test(lower)) {
+  } else if (
+    (/\b(dark|black)\b/i.test(lower) || /கருப்பு|இருள்/.test(message)) &&
+    (/\b(theme|color|mode)\b/i.test(lower) || /நிறம்|தீம்/.test(message))
+  ) {
     actions.push({ type: 'set_theme', label: 'இருள் தீம்', value: 'obsidian-lime', autoExecute: true });
   }
 
@@ -405,15 +411,15 @@ function detectAppControlActions(
     actions.push({ type: 'set_category', label: 'Devotional', value: 'devotional', autoExecute: true });
   }
 
-  if (/\b(open|show)\s*(ragam|ராகம்)\b/i.test(lower)) {
+  if (/\b(open|show)\s*ragam\b/i.test(lower) || /ராகம்\s*(திற|பார்)/.test(message)) {
     actions.push({ type: 'open_modal', label: 'ராகம் திரை திற', value: 'ragam', autoExecute: true });
-  } else if (/\b(open|show)\s*(capture|mic|பதிவு)\b/i.test(lower)) {
+  } else if (/\b(open|show)\s*(capture|mic)\b/i.test(lower) || /குரல்\s*பதிவு\s*திற/.test(message)) {
     actions.push({ type: 'open_modal', label: 'குரல் பதிவு திற', value: 'capture', autoExecute: true });
-  } else if (/\b(open|show)\s*(developer|tariff|விலை)\b/i.test(lower)) {
+  } else if (/\b(open|show)\s*(developer|tariff)\b/i.test(lower)) {
     actions.push({ type: 'open_modal', label: 'Developer விவரம்', value: 'developer', autoExecute: true });
   }
 
-  if (matchedLibrarySongs.length > 0 && /\b(play|இசை|கேள்)\b/i.test(lower)) {
+  if (matchedLibrarySongs.length > 0 && (/\bplay\b/i.test(lower) || /இசை|கேள்/.test(message))) {
     actions.push({
       type: 'play_song',
       label: `இசை: ${matchedLibrarySongs[0].title}`,
@@ -498,13 +504,21 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   // Gather curated & live web knowledge BEFORE calling Gemini or building deterministic reply
+  const strippedSongTopic = message
+    .replace(
+      /\b(what|is|are|the|ragam|raga|arohanam|avarohanam|swara|swaras|sruthi|tempo|of|for|about|song|find|tell|me|exact|global|music|in|tamil|please|this|current|playing|now|enna|indha|paatu|which)\b/gi,
+      ' '
+    )
+    .replace(/(இந்தப்?|தற்போதைய|இப்போது|பாடலின்|பாடல்|பாட்டு|இசைக்கும்|ராகம்|என்ன|சுருதி|வேகம்)/g, ' ')
+    .replace(/[?!.,"]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
   const wantsCurrentSongRagam =
-    /\b(this\s+song|current\s+song|playing\s+song|now\s+playing|indha\s+paatu|இந்த\s*பாடல்|இப்போது\s*இசைக்கும்)\b/i.test(
-      message
-    ) ||
-    (/^(what|tell|find|enna)\b.*\b(ragam|raga|sruthi|tempo|swara|ராகம்|சுருதி)\b/i.test(message) &&
-      !findCuratedSong(message) &&
-      message.trim().split(/\s+/).length <= 7);
+    /\b(this\s+song|current\s+song|playing\s+song|now\s+playing|indha\s+paatu)\b/i.test(message) ||
+    /இந்தப்?\s*பாட|இப்போது\s*(இசை|ஓடும்|பாடும்)|தற்போதைய\s*பாட/.test(message) ||
+    (strippedSongTopic.length === 0 &&
+      (/\b(ragam|raga|sruthi|tempo|swara)\b/i.test(message) || /ராகம்|சுருதி/.test(message)));
 
   const curatedFromMsg = findCuratedSong(message);
   const directRagamProfile = !curatedFromMsg ? findRagamInText(message) : null;
@@ -512,9 +526,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const curatedFromCurrent = currentTitle ? findCuratedSong(currentTitle) : null;
 
   const isRagamOrSongQuestion =
-    /\b(ragam|raga|arohanam|avarohanam|swara|melakarta|sruthi|composer|who\s+sang|movie|song|ராகம்|ஆரோகணம்|அவரோகணம்|சுரம்|பாடல்)\b/i.test(
+    /\b(ragam|raga|arohanam|avarohanam|swara|melakarta|sruthi|composer|who\s+sang|movie|song)\b/i.test(
       message
-    ) || Boolean(curatedFromMsg || directRagamProfile);
+    ) ||
+    /ராகம்|ஆரோகணம்|அவரோகணம்|சுரம்|பாடல்/.test(message) ||
+    Boolean(curatedFromMsg || directRagamProfile);
 
   let webLookup: Awaited<ReturnType<typeof lookupGlobalSongOnWeb>> = { ragam: null };
   const queryForWeb = wantsCurrentSongRagam && currentTitle && !isMedleyTitle(currentTitle)
@@ -712,7 +728,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     replyParts.push(
       `${directRagamProfile.tamil} (${directRagamProfile.english}) ராகம்: ${directRagamProfile.mood || 'கர்நாடக இசை ராகம்'}.`
     );
-  } else if (/\b(transpose|pitch|scale|semitone|சுருதி|மாற்றம்)\b/i.test(message)) {
+  } else if (/\b(transpose|pitch|scale|semitone)\b/i.test(message) || /சுருதி|மாற்றம்/.test(message)) {
     replyParts.push(
       'இந்த Audio Player-ல் பாடலின் வேகம் (Tempo) மாறாமல் சுருதியை மட்டும் -6 முதல் +6 அரைச்சுரங்கள் (+1, +2, -1, -2) வரை நேரலையில் மாற்றலாம். பிளேயரில் உள்ள Transpose (♫) பொத்தானை அழுத்தவும் அல்லது கீழே உள்ள பொத்தான்களைத் தட்டவும்:'
     );
@@ -723,7 +739,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       { type: 'set_transpose', label: '+1', value: 1 },
       { type: 'set_transpose', label: '+2', value: 2 }
     );
-  } else if (/\b(midi|ringtone|mp3|swara|swaras|sf2|export|பதிவிறக்க|ரிங்டோன்)\b/i.test(message)) {
+  } else if (/\b(midi|ringtone|mp3|swara|swaras|sf2|export)\b/i.test(message) || /பதிவிறக்க|ரிங்டோன்|ஸ்வர|சுர/.test(message)) {
     replyParts.push(
       'ராகம் (Ragam) அல்லது Capture திரையில் பாடல்/குரல் ஸ்வரங்களை PNG, MIDI (வயலின், பியானோ, புல்லாங்குழல்), மற்றும் Masterpiece SF2 இசைக்கருவிகளுடன் MP3 ரிங்டோனாகவும் பதிவிறக்கம் செய்யலாம்.'
     );
@@ -731,12 +747,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       { type: 'open_modal', label: 'ராகம் திரை திற', value: 'ragam' },
       { type: 'open_modal', label: 'குரல் பதிவு திற', value: 'capture' }
     );
-  } else if (/\b(capture|mic|record|sing|voice|metronome|gamaka|பாட|குரல்|மைக்)\b/i.test(message)) {
+  } else if (/\b(capture|mic|record|sing|voice|metronome|gamaka)\b/i.test(message) || /பாட|குரல்|மைக்/.test(message)) {
     replyParts.push(
       'Capture வட்டத்தை அழுத்தி பின்னணி இசையின்றி மைக் மூலம் பாடினால் (ஆண்/பெண், குறைந்த ஒலியிலும்) சுரங்கள், கமகங்கள், ராகம், சுருதி மற்றும் தாள வேகம் துல்லியமாகப் பதிவாகும். பயிற்சிக்கு மெட்ரோனோம் & ஆதார சுருதி உள்ளது!'
     );
     suggestedActions.push({ type: 'open_modal', label: 'Capture திற', value: 'capture' });
-  } else if (/\b(theme|color|orange|dark|நிறம்|தீம்)\b/i.test(message)) {
+  } else if (/\b(theme|color|orange|dark)\b/i.test(message) || /நிறம்|தீம்|ஆரஞ்சு/.test(message)) {
     replyParts.push(
       'மேலே உள்ள வண்ணத் தீம் (Palette) பொத்தானை அழுத்தி இருள் தீம்கள், பகல் எலுமிச்சை, அல்லது செம்மஞ்சள் ஒளி (Orange) தீமைத் தேர்ந்தெடுக்கலாம்.'
     );
@@ -744,11 +760,20 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       { type: 'set_theme', label: 'ஆரஞ்சு தீம்', value: 'sunset-orange' },
       { type: 'set_theme', label: 'இருள் தீம்', value: 'obsidian-lime' }
     );
-  } else if (/\b(developer|price|cost|tariff|contact|பில்|விலை|தொடர்பு)\b/i.test(message)) {
+  } else if (/\b(developer|price|cost|tariff|contact)\b/i.test(message) || /விலை|தொடர்பு|கட்டண/.test(message)) {
     replyParts.push(
       'Developer வட்டத்தில் VAVA Harmonic Labs (காரைக்கால்) நிறுவனத்தின் முழு சேவை மற்றும் கட்டண விவரங்களைப் பார்க்கலாம்.'
     );
     suggestedActions.push({ type: 'open_modal', label: 'Developer விவரம்', value: 'developer' });
+  } else if (/\b(features|help|about|how|guide)\b/i.test(message) || /அம்சங்கள்|உதவி|பற்றி|எப்படி/.test(message)) {
+    replyParts.push(
+      'இசை மழை (Isai Mazhai) முக்கிய அம்சங்கள்:\n• 2k Songs, 80s-90s, Classic, Devotional பாடல்கள் & ஆஃப்லைன் சேமிப்பு\n• +1/+2/-1/-2 Transpose (தாள வேகம் மாறாமல் சுருதி மாற்றம்)\n• Ragam & Capture: நேரலை ராகம், சுருதி, கமக ஸ்வரங்கள், MIDI & SF2 Ringtone பதிவிறக்கம்\n• VAVA Harmonic Labs Developer விவரம் & Orange/Dark தீம்கள்'
+    );
+    suggestedActions.push(
+      { type: 'set_transpose', label: '+2 Transpose', value: 2 },
+      { type: 'open_modal', label: 'ராகம் திற', value: 'ragam' },
+      { type: 'open_modal', label: 'Capture திற', value: 'capture' }
+    );
   } else if (matchedSongs.length > 0) {
     replyParts.push(
       `உங்கள் கேள்விக்குத் தொடர்புடைய ${matchedSongs.length} பாடல்கள் செயலியில் கிடைத்துள்ளன:`
