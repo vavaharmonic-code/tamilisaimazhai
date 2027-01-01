@@ -31,6 +31,11 @@ import {
   prefetchPublicDriveSong,
 } from './services/driveApi';
 import {
+  AppUserStats,
+  detectDeviceUsageMode,
+  syncAndFetchUserStats,
+} from './services/statsApi';
+import {
   deleteOfflineAudioBlob,
   deletePlaylistRecord,
   deleteSongRecord,
@@ -178,6 +183,20 @@ export default function App() {
   const [hasDownloadedApk, setHasDownloadedApk] = useState<boolean>(
     () => detectInstalledAppContext() || readApkDownloaded()
   );
+  const [userStats, setUserStats] = useState<AppUserStats | null>(null);
+
+  useEffect(() => {
+    const mode = detectDeviceUsageMode(hasDownloadedApk);
+    let cancelled = false;
+    void syncAndFetchUserStats(mode).then((stats) => {
+      if (!cancelled && stats) {
+        setUserStats(stats);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasDownloadedApk]);
 
   useEffect(() => {
     if (detectInstalledAppContext()) {
@@ -1432,6 +1451,7 @@ export default function App() {
           spectrumBars={player.spectrumBars}
           offlineBytes={offlineBytes}
           isOnline={isOnline}
+          userStats={userStats}
           downloadingIds={downloadingIds}
           selectedCategory={selectedCategory}
           isAgentModalOpen={aiAgentModalOpen}

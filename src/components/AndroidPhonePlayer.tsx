@@ -23,6 +23,7 @@ import {
   SkipForward,
   SlidersHorizontal,
   Trash2,
+  Users,
   Volume2,
   VolumeX,
   Wifi,
@@ -34,6 +35,7 @@ import { TA } from '../constants/i18n';
 import { ARTWORK_ASSETS, EQ_LABELS, EQ_PRESETS } from '../constants/themes';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { prefetchPublicDriveSong } from '../services/driveApi';
+import { AppUserStats } from '../services/statsApi';
 import { EqPresetId, PhoneTab, Playlist, RepeatMode, Song, ThemeDefinition } from '../types/music';
 import { formatBytes, formatSongTitle, formatTime } from '../utils/tamilMetadata';
 
@@ -98,6 +100,7 @@ interface AndroidPhonePlayerProps {
   spectrumBars: number[];
   offlineBytes: number;
   isOnline: boolean;
+  userStats?: AppUserStats | null;
   downloadingIds?: Record<string, number>;
   onPlaySong: (songId: string, queueIds?: string[]) => void;
   onTogglePlayPause: () => void;
@@ -156,6 +159,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   spectrumBars,
   offlineBytes,
   isOnline,
+  userStats = null,
   onPlaySong,
   onTogglePlayPause,
   onNext,
@@ -189,6 +193,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
   const [browseFilter, setBrowseFilter] = useState<'all' | 'offline' | 'favorites'>('all');
   const [showEq, setShowEq] = useState(false);
   const [showTransposeBar, setShowTransposeBar] = useState(false);
+  const [showUserStatsPopover, setShowUserStatsPopover] = useState(false);
   const railRef = useRef<HTMLDivElement>(null);
   const [railAtTop, setRailAtTop] = useState(true);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -445,7 +450,7 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
 
             {/* Compact Inner App Bar */}
             <div
-              className="flex items-center justify-between px-3 h-8 border-b shrink-0 select-none"
+              className="relative z-30 flex items-center justify-between px-3 h-8 border-b shrink-0 select-none"
               style={{ borderColor: theme.phoneBorder }}
             >
               <button
@@ -497,6 +502,65 @@ export const AndroidPhonePlayer: React.FC<AndroidPhonePlayerProps> = ({
               )}
 
               <div className="flex items-center gap-0.5 shrink-0">
+                {userStats && userStats.totalUsers > 0 && (
+                  <div className="relative flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowUserStatsPopover((s) => !s)}
+                      className="h-6 px-1.5 rounded-full border inline-flex items-center gap-1 text-[10px] font-mono-num font-bold cursor-pointer transition-opacity hover:opacity-85 shrink-0"
+                      style={{
+                        backgroundColor: theme.phoneSurface,
+                        borderColor: theme.phoneBorder,
+                        color: theme.phoneText,
+                      }}
+                      title={`மொத்த பயனர்கள்: ${userStats.totalUsers} (உலாவி: ${userStats.browserUsers}, நிறுவியது: ${userStats.installedUsers})`}
+                      aria-label={`மொத்த பயனர்கள் ${userStats.totalUsers}`}
+                    >
+                      <Users className="w-2.5 h-2.5" style={{ color: theme.accent }} />
+                      <span>
+                        {userStats.totalUsers >= 1000
+                          ? `${(userStats.totalUsers / 1000).toFixed(1).replace(/\.0$/, '')}k`
+                          : userStats.totalUsers}
+                      </span>
+                    </button>
+
+                    {showUserStatsPopover && (
+                      <div
+                        role="dialog"
+                        aria-label="பயனர் எண்ணிக்கை விவரம்"
+                        className="absolute top-full right-0 mt-1.5 w-44 rounded-xl p-2.5 border shadow-2xl z-40 text-[10.5px] space-y-1"
+                        style={{
+                          backgroundColor: theme.surfaceElevated,
+                          borderColor: theme.accent,
+                          color: theme.textPrimary,
+                        }}
+                      >
+                        <div
+                          className="flex items-center justify-between font-bold pb-1 border-b"
+                          style={{ borderColor: theme.border }}
+                        >
+                          <span>மொத்த பயனர்கள்</span>
+                          <span className="font-mono-num" style={{ color: theme.accent }}>
+                            {userStats.totalUsers}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between" style={{ color: theme.textMuted }}>
+                          <span>உலாவி (Browser)</span>
+                          <span className="font-mono-num font-semibold" style={{ color: theme.textPrimary }}>
+                            {userStats.browserUsers}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between" style={{ color: theme.textMuted }}>
+                          <span>நிறுவியது (Installed)</span>
+                          <span className="font-mono-num font-semibold" style={{ color: theme.textPrimary }}>
+                            {userStats.installedUsers}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {isFullZoom && isPlaying && Boolean(activeHeaderTitle) && (
                   <button
                     type="button"
